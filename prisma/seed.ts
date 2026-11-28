@@ -12,14 +12,20 @@ type ProductWithRelations = Prisma.ProductGetPayload<{
 const db = new PrismaClient();
 
 async function seed() {
+  // Refuse to run unless explicitly allowed
+  if (process.env.ALLOW_SEED !== "true") {
+    console.error("❌ Seed refused: set ALLOW_SEED=true to run");
+    process.exit(1);
+  }
+
   console.log("🌱 Seeding database...");
 
-  // 1. Create admin user (password: admin account — 16+ chars as per plan)
+  // 1. Create admin user (password from env only — never logged)
   const adminPasswordPlain = process.env.SEED_ADMIN_PASSWORD;
-if (!adminPasswordPlain) {
-  throw new Error("SEED_ADMIN_PASSWORD env variable is required to run the seed script");
-}
-const adminPassword = await bcrypt.hash(adminPasswordPlain, 10);
+  if (!adminPasswordPlain) {
+    throw new Error("SEED_ADMIN_PASSWORD env variable is required to run the seed script");
+  }
+  const adminPassword = await bcrypt.hash(adminPasswordPlain, 10);
 
   const adminUser = await db.user.upsert({
     where: { email: "admin@indicoreoriginals.com" },
@@ -361,10 +367,6 @@ await db.homepageContent.upsert({
   }
 
   console.log("🎉 Seed complete!");
-  console.log("");
-  console.log("Admin credentials:");
-  console.log("  Email:    admin@indicoreoriginals.com");
-  console.log("  Password: IndicoreAdmin2024!Secure");
 }
 
 seed()

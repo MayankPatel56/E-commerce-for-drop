@@ -1,41 +1,26 @@
-"use client";
+import { requireAdmin } from "@/lib/admin-auth";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { ProductEditClient } from "./ProductEditClient";
 
-import { useRouter, useParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { ProductFormSimple } from "@/components/admin/product-form-simple";
+interface Props {
+  params: Promise<{ id: string }>;
+}
 
-export default function AdminProductEditPage() {
-  const router = useRouter();
-  const params = useParams();
-  const [productId, setProductId] = useState<number | null>(null);
-  const [isClient, setIsClient] = useState(false);
+export default async function AdminProductEditPage({ params }: Props) {
+  const admin = await requireAdmin();
+  if (!admin) redirect("/login");
 
-  useEffect(() => {
-    setIsClient(true);
-    const idValue = params.id;
-    const idStr = typeof idValue === 'string' ? idValue : (idValue?.[0] ?? '');
-    const id = parseInt(idStr, 10);
-    if (!isNaN(id)) {
-      setProductId(id);
-    }
-  }, [params]);
-
-  if (!isClient) {
-    return <div className="p-8 text-center">Loading...</div>;
-  }
-
-  if (productId === null) {
-    return <div className="p-8">Invalid product ID</div>;
+  // Validate ID early so we don't render client with invalid ID
+  const { id } = await params;
+  const productId = parseInt(id, 10);
+  if (isNaN(productId)) {
+    redirect("/admin/products");
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">Edit Product</h1>
-      <ProductFormSimple
-        productId={productId}
-        onSuccess={() => router.push("/admin/products")}
-        onCancel={() => router.back()}
-      />
-    </div>
+    <Suspense fallback={<div className="p-8 text-center">Loading...</div>}>
+      <ProductEditClient />
+    </Suspense>
   );
 }

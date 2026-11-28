@@ -6,6 +6,7 @@ import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { Button } from "@/components/ui/button";
 import { Menu, X } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { signOut } from "next-auth/react";
 
 export default function AdminLayout({
   children,
@@ -23,19 +24,25 @@ export default function AdminLayout({
       try {
         const res = await fetch("/api/admin/auth-check", { cache: "no-store" });
         if (!res.ok) {
-          router.push("/login");
+          router.replace("/login");
           return;
         }
         setIsAdmin(true);
       } catch {
-        router.push("/login");
+        router.replace("/login");
       }
     };
     checkAdmin();
   }, [router]);
 
-  if (isAdmin === null) return null; // Loading state
-  if (!isAdmin) return null; // Not authorized
+  if (isAdmin === null) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+  if (!isAdmin) return null; // Not authorized (redirecting)
 
   // Extract the current view from the pathname
   const pathParts = pathname.split("/").filter(Boolean);
@@ -44,7 +51,7 @@ export default function AdminLayout({
   const handleViewChange = (view: string) => {
     if (view === "logout") {
       setMobileOpen(false);
-      router.push("/login");
+      signOut({ callbackUrl: "/login" });
       return;
     }
     router.push(`/admin/${view}`);
