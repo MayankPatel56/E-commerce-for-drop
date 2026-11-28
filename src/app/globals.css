@@ -112,6 +112,7 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* ✅ YAHAN FIX KIYA GAYA HAI (Wapas original Shadcn style) */
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -122,7 +123,7 @@
 }
 
 /* ============================================= */
-/* 🔽 NEW ANIMATIONS FOR SCROLL REEL COMPONENT 🔽 */
+/* 🔽 SCROLL REEL COMPONENT ANIMATIONS 🔽 */
 /* ============================================= */
 
 @keyframes scroll-reel-char-rise {
@@ -143,14 +144,45 @@
   }
 }
 
-/* Text character animation classes */
-.scroll-reel-char {
-  display: inline-block;
-  opacity: 0;
-  transform: translateY(12px);
-  animation: scroll-reel-char-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+@layer utilities {
+  .scroll-reel-char {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(12px);
+    animation: scroll-reel-char-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .scroll-reel-exit {
+    animation: scroll-reel-exit 0.24s ease forwards;
+  }
 }
 
-.scroll-reel-exit {
-  animation: scroll-reel-exit 0.24s ease forwards;
+/* ============================================= */
+/* 🔽 MARQUEE ANIMATION (Announcement Bar) 🔽 */
+/* ============================================= */
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@layer utilities {
+  .animate-marquee {
+    animation: marquee 25s linear infinite;
+    will-change: transform;
+  }
+
+  .animate-marquee:hover {
+    animation-play-state: paused;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
 }

@@ -45,12 +45,6 @@ import {
   RefreshCw,
 } from "lucide-react";
 
-interface Category {
-  id: number;
-  name: string;
-  slug: string;
-}
-
 interface Product {
   id: number;
   name: string;
@@ -62,11 +56,8 @@ interface Product {
   seoTitle: string | null;
   seoDescription: string | null;
   isPublished: boolean;
-  categoryId: number;
   createdAt: string;
-  category: { id: number; name: string; slug: string };
   variantCount: number;
-  tagNames: string[];
 }
 
 interface ProductsResponse {
@@ -102,14 +93,12 @@ function ProductsTableSkeleton() {
 
 export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProps) {
   const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sort, setSort] = useState("newest");
 
@@ -119,21 +108,6 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
   const [total, setTotal] = useState(0);
   const limit = 20;
 
-  // Fetch categories
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const res = await fetch("/api/admin/categories");
-        if (!res.ok) throw new Error("Failed to fetch categories");
-        const data = await res.json();
-        setCategories(data.categories || []);
-      } catch {
-        // Silent fail for categories — non-critical
-      }
-    };
-    fetchCategories();
-  }, []);
-
   // Fetch products (for manual refresh calls)
   const refetchProducts = useCallback(async () => {
     setIsLoading(true);
@@ -142,7 +116,6 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
     try {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
-      if (categoryFilter && categoryFilter !== "all") params.set("category", categoryFilter);
       if (inStockOnly) params.set("inStock", "true");
       params.set("sort", sort);
       params.set("page", String(page));
@@ -160,7 +133,7 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
     } finally {
       setIsLoading(false);
     }
-  }, [search, categoryFilter, inStockOnly, sort, page]);
+  }, [search, inStockOnly, sort, page]);
 
   useEffect(() => {
     (async () => {
@@ -170,7 +143,6 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
       try {
         const params = new URLSearchParams();
         if (search) params.set("search", search);
-        if (categoryFilter && categoryFilter !== "all") params.set("category", categoryFilter);
         if (inStockOnly) params.set("inStock", "true");
         params.set("sort", sort);
         params.set("page", String(page));
@@ -189,7 +161,7 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
         setIsLoading(false);
       }
     })();
-  }, [search, categoryFilter, inStockOnly, sort, page]);
+  }, [search, inStockOnly, sort, page]);
 
   // Debounced search
   useEffect(() => {
@@ -272,21 +244,6 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
           />
         </form>
 
-        {/* Category Filter */}
-        <Select value={categoryFilter} onValueChange={(val) => { setCategoryFilter(val); setPage(1); }}>
-          <SelectTrigger className="w-full sm:w-45 min-h-11">
-            <SelectValue placeholder="All Categories" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Categories</SelectItem>
-            {categories.map((cat) => (
-              <SelectItem key={cat.id} value={String(cat.id)}>
-                {cat.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
         {/* Sort */}
         <Select value={sort} onValueChange={(val) => { setSort(val); setPage(1); }}>
           <SelectTrigger className="w-full sm:w-45 min-h-11">
@@ -329,11 +286,11 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
           <Package className="h-12 w-12 text-muted-foreground/50 mb-4" />
           <h3 className="text-lg font-medium">No products found</h3>
           <p className="text-sm text-muted-foreground mt-1 max-w-md">
-            {search || categoryFilter !== "all"
+            {search
               ? "Try adjusting your search or filters"
               : "Get started by adding your first product"}
           </p>
-          {!search && categoryFilter === "all" && (
+          {!search && (
             <Button onClick={onCreate} className="mt-4 min-h-11 w-full sm:w-auto">
               <Plus className="h-4 w-4 mr-2" />
               Add Product
@@ -351,7 +308,6 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
                 <TableHeader>
                   <TableRow>
                     <TableHead className="min-w-40">Name</TableHead>
-                    <TableHead className="min-w-25">Category</TableHead>
                     <TableHead className="min-w-20">Price</TableHead>
                     <TableHead className="min-w-15 text-center">Variants</TableHead>
                     <TableHead className="min-w-22.5">Stock</TableHead>
@@ -385,18 +341,13 @@ export function ProductsTable({ onEdit, onCreate, onRefresh }: ProductsTableProp
                         </div>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm text-muted-foreground">
-                          {product.category?.name || "—"}
-                        </span>
-                      </TableCell>
-                      <TableCell>
                         <span className="text-sm font-medium">
                           ₹{product.price.toLocaleString("en-IN")}
                         </span>
                       </TableCell>
                       <TableCell className="text-center">
                         <span className="text-sm text-muted-foreground">
-                          {product. variantCount ?? 0}
+                          {product.variantCount ?? 0}
                         </span>
                       </TableCell>
                       <TableCell>

@@ -71,6 +71,8 @@ interface Product {
   compareAtPrice: number | null;
   badgeText: string | null;
   soldLabel: string | null;
+  tagline: string | null;
+  highlightText: string | null;
   videoUrl: string | null;
   features: { icon: string; label: string }[];
   bundleOffers: {
@@ -84,7 +86,6 @@ interface Product {
   galleryImages: string[];
   seoTitle: string;
   seoDescription: string;
-  category: { id: number; name: string; slug: string } | null;
   variants: {
     id: number;
     sku: string;
@@ -96,7 +97,6 @@ interface Product {
     isOutOfStock: boolean;
   }[];
   variantTypes: Record<string, ProductVariantOption[]>;
-  tags: { id: number; name: string }[];
   reviews: ProductReview[];
   averageRating: number;
   reviewCount: number;
@@ -253,7 +253,7 @@ function ProductNotFound({ onNavigate }: { onNavigate: (view: string) => void })
       <Button
         variant="default"
         onClick={() => onNavigate("shop")}
-        className="min-h-[44px] sm:min-h-12 px-6 sm:px-8 rounded-full"
+        className="min-h-11 sm:min-h-12 px-6 sm:px-8 rounded-full"
       >
         <ArrowLeft className="size-4 mr-2" />
         Back to Shop
@@ -344,7 +344,7 @@ function ReviewForm({ productId, onSubmitted }: { productId: number; onSubmitted
         <AlertDescription className="pr-8 text-sm sm:text-base">{ineligibleReason}</AlertDescription>
         <button
           onClick={onSubmitted}
-          className="absolute right-2 top-2 p-1.5 rounded-full hover:bg-destructive/10 transition-colors min-h-[36px] min-w-[36px]"
+          className="absolute right-2 top-2 p-1.5 rounded-full hover:bg-destructive/10 transition-colors min-h-9 min-w-9"
           aria-label="Dismiss notice"
         >
           <X className="h-4 w-4" />
@@ -387,7 +387,7 @@ function ReviewForm({ productId, onSubmitted }: { productId: number; onSubmitted
             <button
               key={star}
               type="button"
-              className="p-1.5 min-h-[40px] min-w-[40px] sm:min-h-11 sm:min-w-11 flex items-center justify-center rounded-full hover:bg-yellow-50 transition-all"
+              className="p-1.5 min-h-10 min-w-10 sm:min-h-11 sm:min-w-11 flex items-center justify-center rounded-full hover:bg-yellow-50 transition-all"
               onMouseEnter={() => setHoveredStar(star)}
               onMouseLeave={() => setHoveredStar(0)}
               onClick={() => setRating(star)}
@@ -414,7 +414,7 @@ function ReviewForm({ productId, onSubmitted }: { productId: number; onSubmitted
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Summarize your experience"
           maxLength={100}
-          className="rounded-lg sm:rounded-xl min-h-[40px] sm:min-h-11"
+          className="rounded-lg sm:rounded-xl min-h-10 sm:min-h-11"
         />
       </div>
 
@@ -438,12 +438,12 @@ function ReviewForm({ productId, onSubmitted }: { productId: number; onSubmitted
         <Button 
           onClick={handleSubmit} 
           disabled={submitting} 
-          className="min-h-[44px] sm:min-h-12 px-6 sm:px-8 rounded-full w-full sm:w-auto"
+          className="min-h-11 sm:min-h-12 px-6 sm:px-8 rounded-full w-full sm:w-auto"
         >
           {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
           {submitting ? "Submitting..." : "Submit Review"}
         </Button>
-        <Button variant="ghost" onClick={onSubmitted} className="min-h-[44px] sm:min-h-12 rounded-full w-full sm:w-auto">
+        <Button variant="ghost" onClick={onSubmitted} className="min-h-11 sm:min-h-12 rounded-full w-full sm:w-auto">
           Cancel
         </Button>
       </div>
@@ -556,12 +556,30 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
     }
   }, [product, selectedBundleIndex]);
 
-  // // ── Variant matching ──
+  // Get variant type keys, filtering out single-option types (auto-selected)
   const variantTypeKeys = product ? Object.keys(product.variantTypes) : [];
+  const hasMultipleColors = product?.variantTypes?.color && product.variantTypes.color.length > 1;
+  const hasMultipleSizes = product?.variantTypes?.size && product.variantTypes.size.length > 1;
 
+  // Filter out variant types that have only 1 option (auto-hidden by default)
+  const effectiveVariantTypes = variantTypeKeys.filter((key) => {
+    const options = product?.variantTypes?.[key];
+    const isMultiple = options && options.length > 1;
+    // Always show color if multiple colors, otherwise hide it
+    if (key.toLowerCase() === "color") return hasMultipleColors;
+    // Show size only if multiple sizes
+    if (key.toLowerCase() === "size") return hasMultipleSizes;
+    // Show other variant types if they have multiple options
+    return isMultiple;
+  });
+
+  // If no variant types are selected AND we have no effective types to choose from, use first variant as default
   const allVariantTypesSelected =
-    variantTypeKeys.length > 0 &&
-    variantTypeKeys.every((key) => selectedVariants[key] !== undefined);
+    effectiveVariantTypes.length > 0 &&
+    effectiveVariantTypes.every((key) => selectedVariants[key] !== undefined);
+
+  // If no variants, use the first product variant as default
+  const defaultVariant = product?.variants[0] || null;
 
   const selectedOptionIds = useMemo(
     () => Object.values(selectedVariants).map((v) => v.variantId),
@@ -569,16 +587,23 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
   );
 
   const currentVariant = useMemo(() => {
-    if (!product || !allVariantTypesSelected) return null;
+    if (!product) return null;
+
+    // If no variant types to select (all have only 1 option), use the first variant
+    if (!allVariantTypesSelected) {
+      return defaultVariant;
+    }
+
     const matched = product.variants.find((v) =>
       selectedOptionIds.includes(v.id)
     );
-    return matched || null;
-  }, [product, allVariantTypesSelected, selectedOptionIds]);
+    return matched || defaultVariant || null;
+  }, [product, allVariantTypesSelected, selectedOptionIds, defaultVariant]);
 
-  const isCurrentVariantOutOfStock = currentVariant?.isOutOfStock ?? false;
-  const isVariantDisabled = !allVariantTypesSelected || isCurrentVariantOutOfStock;
   const noVariantsAvailable = product && product.variants.length === 0;
+  const isCurrentVariantOutOfStock = currentVariant?.isOutOfStock ?? false;
+  // Button is disabled if: no variants exist, or if out of stock AND user needs to select (not auto)
+  const isVariantDisabled = noVariantsAvailable || (isCurrentVariantOutOfStock && allVariantTypesSelected);
 
   // ── Handlers ──
   const handleVariantSelect = useCallback(
@@ -603,9 +628,21 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
 
     setIsAddingToCart(true);
 
-    const variantParts = variantTypeKeys.map(
-      (key) => `${key.charAt(0).toUpperCase() + key.slice(1)}: ${selectedVariants[key].value}`
-    );
+    // Build variant description - handle both auto-selected and user-selected cases
+    const variantParts: string[] = [];
+
+    for (const key of variantTypeKeys) {
+      const selected = selectedVariants[key];
+      if (selected) {
+        variantParts.push(`${key.charAt(0).toUpperCase() + key.slice(1)}: ${selected.value}`);
+      } else if (product.variantTypes[key]) {
+        // For auto-selected cases, find the value from variantTypes
+        const firstOption = product.variantTypes[key][0];
+        if (firstOption) {
+          variantParts.push(`${key.charAt(0).toUpperCase() + key.slice(1)}: ${firstOption.value}`);
+        }
+      }
+    }
     const variantDescription = variantParts.join(", ");
 
     const selectedBundle = product.bundleOffers?.[selectedBundleIndex];
@@ -657,7 +694,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
         <Button
           variant="outline"
           onClick={() => onNavigate("shop")}
-          className="min-h-[44px] sm:min-h-12 px-6 sm:px-8 rounded-full"
+          className="min-h-11 sm:min-h-12 px-6 sm:px-8 rounded-full"
         >
           <ArrowLeft className="size-4 mr-2" />
           Back to Shop
@@ -692,7 +729,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
       <button
         type="button"
         onClick={() => onNavigate("shop")}
-        className="group mb-4 sm:mb-6 inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-all min-h-[40px] sm:min-h-11"
+        className="group mb-4 sm:mb-6 inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-all min-h-10 sm:min-h-11"
       >
         <ArrowLeft className="size-3.5 sm:size-4 group-hover:-translate-x-1 transition-transform" />
         Back to Shop
@@ -770,7 +807,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                 <button
                   type="button"
                   onClick={() => setShowVideo(false)}
-                  className="absolute -top-10 sm:-top-12 right-0 text-white hover:text-gray-300 transition-colors min-h-[40px] min-w-[40px] sm:min-h-11 sm:min-w-11"
+                  className="absolute -top-10 sm:-top-12 right-0 text-white hover:text-gray-300 transition-colors min-h-10 min-w-10 sm:min-h-11 sm:min-w-11"
                 >
                   <X className="size-6 sm:size-8" />
                 </button>
@@ -795,7 +832,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                     setMainImage(img);
                     setImageLoaded(false);
                   }}
-                  className={`relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-lg sm:rounded-xl border-2 transition-all min-h-[40px] min-w-[40px] sm:min-h-11 sm:min-w-11 ${
+                  className={`relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-lg sm:rounded-xl border-2 transition-all min-h-10 min-w-10 sm:min-h-11 sm:min-w-11 ${
                     mainImage === img
                       ? "border-primary ring-2 ring-primary/30 shadow-md"
                       : "border-transparent hover:border-primary/30"
@@ -822,41 +859,26 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
           transition={{ duration: 0.3, delay: 0.1 }}
         >
           {/* Breadcrumb */}
-          {product.category && (
-            <Breadcrumb>
-              <BreadcrumbList className="flex-wrap">
-                <BreadcrumbItem>
-                  <BreadcrumbLink
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigate("shop");
-                    }}
-                    className="text-xs sm:text-sm hover:text-primary transition-colors"
-                  >
-                    Home
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="text-xs sm:text-sm" />
-                <BreadcrumbItem>
-                  <BreadcrumbLink
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigate("shop", { category: product.category!.slug });
-                    }}
-                    className="text-xs sm:text-sm hover:text-primary transition-colors"
-                  >
-                    {product.category.name}
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="text-xs sm:text-sm" />
-                <BreadcrumbItem>
-                  <BreadcrumbPage className="line-clamp-1 text-xs sm:text-sm">{product.name}</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-          )}
+          <Breadcrumb>
+            <BreadcrumbList className="flex-wrap">
+              <BreadcrumbItem>
+                <BreadcrumbLink
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate("shop");
+                  }}
+                  className="text-xs sm:text-sm hover:text-primary transition-colors"
+                >
+                  Home
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator className="text-xs sm:text-sm" />
+              <BreadcrumbItem>
+                <BreadcrumbPage className="line-clamp-1 text-xs sm:text-sm">{product.name}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
 
           {/* Title */}
           <h1 className="text-xl sm:text-2xl font-bold leading-tight md:text-3xl lg:text-4xl">
@@ -904,8 +926,12 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                 const IconComponent = getFeatureIcon(feature.icon);
                 return (
                   <div key={idx} className="flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm text-muted-foreground bg-muted/30 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full">
-                    <IconComponent className="size-3 sm:size-4 text-primary" />
-                    <span className="truncate max-w-[80px] sm:max-w-none">{feature.label}</span>
+                    {IconComponent ? (
+                      <IconComponent className="size-3 sm:size-4 text-primary" />
+                    ) : (
+                      <span className="size-3 sm:size-4 text-primary">{feature.icon}</span>
+                    )}
+                    <span className="truncate max-w-20 sm:max-w-none">{feature.label}</span>
                   </div>
                 );
               })}
@@ -922,7 +948,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
           <Separator />
 
           {/* Variant Selector */}
-          {variantTypeKeys.map((type) => {
+          {effectiveVariantTypes.map((type) => {
             const options = product.variantTypes[type];
             if (!options || options.length === 0) return null;
             const selected = selectedVariants[type];
@@ -952,7 +978,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                         type="button"
                         disabled={isOOS}
                         onClick={() => handleVariantSelect(type, option)}
-                        className={`relative min-h-[40px] sm:min-h-12 rounded-lg sm:rounded-xl border-2 px-3 sm:px-5 py-2 text-xs sm:text-sm font-medium transition-all ${
+                        className={`relative min-h-10 sm:min-h-12 rounded-lg sm:rounded-xl border-2 px-3 sm:px-5 py-2 text-xs sm:text-sm font-medium transition-all ${
                           isSelected
                             ? "border-primary bg-primary text-primary-foreground shadow-lg shadow-primary/20"
                             : isOOS
@@ -966,10 +992,10 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                               className="size-4 sm:size-5 rounded-full border shadow-inner shrink-0"
                               style={{ backgroundColor: colorHex }}
                             />
-                            <span className="truncate max-w-[60px] sm:max-w-none">{option.value}</span>
+                            <span className="truncate max-w-15 sm:max-w-none">{option.value}</span>
                           </div>
                         ) : (
-                          <span className="truncate max-w-[80px] sm:max-w-none">{option.value}</span>
+                          <span className="truncate max-w-20 sm:max-w-none">{option.value}</span>
                         )}
                         {isOOS && (
                           <span className="ml-1 text-[10px] sm:text-xs">(OOS)</span>
@@ -984,17 +1010,6 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
               </div>
             );
           })}
-
-          {/* Tags */}
-          {product.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1 sm:gap-1.5">
-              {product.tags.map((tag) => (
-                <Badge key={tag.id} variant="secondary" className="rounded-full text-[10px] sm:text-xs px-2 sm:px-3 py-0.5 sm:py-1">
-                  #{tag.name}
-                </Badge>
-              ))}
-            </div>
-          )}
 
           {/* Bundle & Save */}
           {product.bundleOffers && product.bundleOffers.length > 0 && (
@@ -1057,14 +1072,14 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
           )}
 
           {/* Quantity Selector */}
-          {(!product.bundleOffers || product.bundleOffers.length === 0) && !noVariantsAvailable && !isCurrentVariantOutOfStock && allVariantTypesSelected && (
+          {(!product.bundleOffers || product.bundleOffers.length === 0) && !noVariantsAvailable && !isCurrentVariantOutOfStock && (allVariantTypesSelected || !!defaultVariant) && (
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <label className="text-sm font-medium">Quantity</label>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg sm:rounded-xl border flex items-center justify-center hover:bg-muted transition-colors min-h-[36px] min-w-[36px] sm:min-h-10 sm:min-w-10"
+                  className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg sm:rounded-xl border flex items-center justify-center hover:bg-muted transition-colors min-h-9 min-w-9 sm:min-h-10 sm:min-w-10"
                   disabled={quantity <= 1}
                 >
                   <Minus className="size-3.5 sm:size-4" />
@@ -1073,7 +1088,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                 <button
                   type="button"
                   onClick={() => setQuantity(Math.min(maxStock, quantity + 1))}
-                  className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg sm:rounded-xl border flex items-center justify-center hover:bg-muted transition-colors min-h-[36px] min-w-[36px] sm:min-h-10 sm:min-w-10"
+                  className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg sm:rounded-xl border flex items-center justify-center hover:bg-muted transition-colors min-h-9 min-w-9 sm:min-h-10 sm:min-w-10"
                   disabled={quantity >= maxStock}
                 >
                   <Plus className="size-3.5 sm:size-4" />
@@ -1093,7 +1108,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
               </p>
               <div className="h-1.5 sm:h-2 w-full rounded-full bg-orange-100 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-orange-400 to-red-500 transition-all"
+                  className="h-full rounded-full bg-linear-to-r from-orange-400 to-red-500 transition-all"
                   style={{ width: `${Math.max(15, 100 - (maxStock / 20) * 100)}%` }}
                 />
               </div>
@@ -1112,7 +1127,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
             {noVariantsAvailable ? (
               <Button
                 disabled
-                className="w-full min-h-[48px] sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl"
+                className="w-full min-h-12 sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl"
               >
                 <ShoppingCart className="size-4 sm:size-5 mr-2" />
                 No variants available
@@ -1120,7 +1135,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
             ) : isCurrentVariantOutOfStock && allVariantTypesSelected ? (
               <Button
                 disabled
-                className="w-full min-h-[48px] sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl"
+                className="w-full min-h-12 sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl"
               >
                 <ShoppingCart className="size-4 sm:size-5 mr-2" />
                 Out of Stock
@@ -1131,7 +1146,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                   <Button
                     disabled={isVariantDisabled || isAddingToCart || bundleExceedsStock}
                     onClick={handleAddToCart}
-                    className="flex-1 min-h-[48px] sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl shadow-lg shadow-primary/20 hover:shadow-xl transition-shadow"
+                    className="flex-1 min-h-12 sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl shadow-lg shadow-primary/20 hover:shadow-xl transition-shadow"
                   >
                     {isAddingToCart ? (
                       <Loader2 className="size-4 sm:size-5 animate-spin mr-2" />
@@ -1140,15 +1155,17 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                     )}
                     {isAddingToCart
                       ? "Adding..."
-                      : !allVariantTypesSelected
-                        ? "Select Options"
-                        : "Add to Cart"}
+                      : noVariantsAvailable
+                        ? "No variants available"
+                        : isCurrentVariantOutOfStock && allVariantTypesSelected
+                          ? "Out of Stock"
+                          : "Add to Cart"}
                   </Button>
                   
                   <Button
                     variant="outline"
                     size="icon"
-                    className="min-h-[48px] min-w-[48px] sm:min-h-13 sm:min-w-13 rounded-xl sm:rounded-2xl border-2"
+                    className="min-h-12 min-w-12 sm:min-h-13 sm:min-w-13 rounded-xl sm:rounded-2xl border-2"
                     onClick={() => setIsWishlisted(!isWishlisted)}
                   >
                     <Heart className={`size-4 sm:size-5 transition-all ${isWishlisted ? "fill-red-500 text-red-500" : ""}`} />
@@ -1162,7 +1179,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
                     onNavigate("checkout");
                   }}
                   variant="outline"
-                  className="w-full min-h-[48px] sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl border-2 hover:bg-primary hover:text-primary-foreground transition-all"
+                  className="w-full min-h-12 sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl border-2 hover:bg-primary hover:text-primary-foreground transition-all"
                 >
                   Buy Now
                 </Button>
@@ -1183,19 +1200,6 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
               );
             })}
           </div>
-
-          {/* Category Link */}
-          {product.category && (
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate("shop", { category: product.category!.slug })
-              }
-              className="inline-block text-xs sm:text-sm font-medium text-primary hover:underline min-h-[40px] sm:min-h-11"
-            >
-              View all in {product.category.name}
-            </button>
-          )}
         </motion.div>
       </div>
 
@@ -1225,7 +1229,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
           {isAuthenticated ? (
             <Button
               variant="outline"
-              className="min-h-[44px] sm:min-h-12 gap-2 rounded-full px-4 sm:px-6 border-2 hover:bg-primary hover:text-primary-foreground transition-all w-full sm:w-auto text-sm"
+              className="min-h-11 sm:min-h-12 gap-2 rounded-full px-4 sm:px-6 border-2 hover:bg-primary hover:text-primary-foreground transition-all w-full sm:w-auto text-sm"
               onClick={() => setShowReviewForm(true)}
             >
               <PenSquare className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -1234,7 +1238,7 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
           ) : (
             <Button
               variant="outline"
-              className="min-h-[44px] sm:min-h-12 gap-2 rounded-full px-4 sm:px-6 border-2 w-full sm:w-auto text-sm"
+              className="min-h-11 sm:min-h-12 gap-2 rounded-full px-4 sm:px-6 border-2 w-full sm:w-auto text-sm"
               onClick={() => onNavigate("login")}
             >
               <LogIn className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

@@ -9,7 +9,7 @@ import { z } from "zod";
 
 const bundleTierSchema = z.object({
   quantity: z.number().int().min(1, "Quantity must be at least 1"),
-  label: z.string().min(1, "Label is required"),
+  label: z.string().min(1, "Label is required").optional().nullable(),
   price: z.number().min(0, "Price must be non-negative"),
   compareAtPrice: z.number().min(0).optional().nullable(),
   badge: z.string().max(40).optional().nullable(),
@@ -32,17 +32,17 @@ const createProductSchema = z.object({
   compareAtPrice: z.number().min(0).optional().nullable(),
   badgeText: z.string().max(40).optional().nullable(),
   soldLabel: z.string().max(80).optional().nullable(),
+  tagline: z.string().max(255).optional().nullable(),
+  highlightText: z.string().max(255).optional().nullable(),
   videoUrl: z.string().optional().nullable(),
   features: z.array(z.object({ icon: z.string(), label: z.string() })).optional().default([]),
   bundleOffers: z.array(bundleTierSchema).optional().default([]),
-  categoryId: z.number().int().positive("Category ID is required"),
   primaryImage: z.string().optional().nullable(),
   galleryImages: z.array(z.string()).optional().default([]),
   seoTitle: z.string().optional().nullable(),
   seoDescription: z.string().optional().nullable(),
   isPublished: z.boolean().optional().default(false),
   variants: z.array(variantSchema).optional().default([]),
-  tagIds: z.array(z.number().int()).optional().default([]),
 });
 
 // ─── Slug Collision Handler ───────────────────────────────────────────────────
@@ -74,7 +74,6 @@ export async function GET(request: NextRequest) {
     if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = request.nextUrl;
-    const categoryId = searchParams.get("category");
     const search = searchParams.get("search");
     const inStock = searchParams.get("inStock");
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
@@ -85,7 +84,6 @@ export async function GET(request: NextRequest) {
     const where: Record<string, unknown> = {
       deletedAt: null,
     };
-    if (categoryId) where.categoryId = parseInt(categoryId, 10);
     if (search) {
       where.name = { contains: search, mode: "insensitive" };
     }
@@ -110,11 +108,7 @@ export async function GET(request: NextRequest) {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          category: { select: { name: true } },
           variants: { select: { id: true, stockQuantity: true, isOutOfStock: true } },
-          productTags: {
-            include: { tag: { select: { name: true } } },
-          },
         },
       }),
       db.product.count({ where }),
@@ -129,6 +123,8 @@ export async function GET(request: NextRequest) {
       compareAtPrice: p.compareAtPrice,
       badgeText: p.badgeText,
       soldLabel: p.soldLabel,
+      tagline: p.tagline,
+      highlightText: p.highlightText,
       videoUrl: p.videoUrl,
       features: p.features ?? [],
       primaryImage: p.primaryImage,
@@ -136,12 +132,9 @@ export async function GET(request: NextRequest) {
       seoTitle: p.seoTitle,
       seoDescription: p.seoDescription,
       isPublished: p.isPublished,
-      categoryId: p.categoryId,
-      categoryName: p.category.name,
       variantCount: p.variants.length,
       inStock: p.variants.some((v) => !v.isOutOfStock && v.stockQuantity > 0),
       totalStock: p.variants.reduce((sum, v) => sum + v.stockQuantity, 0),
-      tagNames: p.productTags.map((pt) => pt.tag.name),
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
     }));
@@ -168,6 +161,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = createProductSchema.safeParse(body);
     if (!parsed.success) {
+      console.log("VALIDATION ERROR:", parsed.error);
       return NextResponse.json(
         { error: "Validation failed", details: parsed.error.flatten().fieldErrors },
         { status: 400 }
@@ -175,12 +169,6 @@ export async function POST(request: NextRequest) {
     }
 
     const data = parsed.data;
-
-    // Validate category exists
-    const category = await db.category.findUnique({ where: { id: data.categoryId } });
-    if (!category) {
-      return NextResponse.json({ error: "Category not found" }, { status: 400 });
-    }
 
     // Validate SKUs are unique globally
     const skus = data.variants.map((v) => v.sku);
@@ -214,16 +202,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Validate tag IDs
-    if (data.tagIds.length > 0) {
-      const tagCount = await db.tag.count({
-        where: { id: { in: data.tagIds } },
-      });
-      if (tagCount !== data.tagIds.length) {
-        return NextResponse.json({ error: "One or more tags not found" }, { status: 400 });
-      }
-    }
-
     // Generate unique slug
     const slug = await generateUniqueSlug(data.name, data.slug ?? undefined);
 
@@ -237,10 +215,11 @@ export async function POST(request: NextRequest) {
         compareAtPrice: data.compareAtPrice ?? null,
         badgeText: data.badgeText ?? null,
         soldLabel: data.soldLabel ?? null,
+        tagline: data.tagline ?? null,
+        highlightText: data.highlightText ?? null,
         videoUrl: data.videoUrl ?? null,
         features: (data.features.length > 0 ? data.features : null) as any,
         bundleOffers: (data.bundleOffers.length > 0 ? data.bundleOffers : null) as any,
-        categoryId: data.categoryId,
         primaryImage: data.primaryImage ?? null,
         galleryImages: (data.galleryImages.length > 0 ? data.galleryImages : null) as any,
         seoTitle: data.seoTitle ?? null,
@@ -257,14 +236,9 @@ export async function POST(request: NextRequest) {
             // isOutOfStock set by DB trigger
           })),
         },
-        productTags: {
-          create: data.tagIds.map((tagId) => ({ tagId })),
-        },
       },
       include: {
-        category: true,
         variants: true,
-        productTags: { include: { tag: true } },
       },
     });
 

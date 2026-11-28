@@ -3,10 +3,9 @@ import { unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
 
 /**
- * GET /api/products — Public product listing with multi-tag filter support
- * Query params: category (slug), tags (comma-separated ids), inStock (true/false),
- *               minPrice, maxPrice, search, sort, page, limit
- * Resolution #9: Multi-tag filtering — products matching ANY of the selected tags
+ * GET /api/products — Public product listing
+ * Query params: inStock (true/false), minPrice, maxPrice, search, sort, page, limit
+ *
  * Plan Reference: Phase 9 ISR — revalidate = 3600 (1 hour)
  *
  * Caching: query results are cached for 5 minutes via unstable_cache, tagged
@@ -35,7 +34,6 @@ const getCachedProductList = unstable_cache(
         skip,
         take: limit,
         include: {
-          category: { select: { id: true, name: true, slug: true } },
           variants: {
             select: {
               id: true,
@@ -44,11 +42,6 @@ const getCachedProductList = unstable_cache(
               price: true,
               stockQuantity: true,
               isOutOfStock: true,
-            },
-          },
-          productTags: {
-            include: {
-              tag: { select: { id: true, name: true } },
             },
           },
           _count: {
@@ -81,8 +74,6 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = req.nextUrl;
 
-    const categorySlug = searchParams.get("category") || undefined;
-    const tagsParam = searchParams.get("tags") || undefined;
     const inStockParam = searchParams.get("inStock");
     const minPriceParam = searchParams.get("minPrice");
     const maxPriceParam = searchParams.get("maxPrice");
@@ -91,18 +82,7 @@ export async function GET(req: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
 
-    const tagIds = tagsParam
-      ? tagsParam
-          .split(",")
-          .map((id) => parseInt(id.trim(), 10))
-          .filter((id) => !isNaN(id) && id > 0)
-      : [];
-
     const where: Record<string, unknown> = { isPublished: true };
-
-    if (categorySlug) {
-      where.category = { slug: categorySlug };
-    }
 
     if (inStockParam === "true") {
       where.variants = {
@@ -122,14 +102,6 @@ export async function GET(req: NextRequest) {
 
     if (searchQuery) {
       where.name = { contains: searchQuery };
-    }
-
-    if (tagIds.length > 0) {
-      where.productTags = {
-        some: {
-          tagId: { in: tagIds },
-        },
-      };
     }
 
     let orderBy: Record<string, string> = { createdAt: "desc" };
@@ -165,11 +137,11 @@ export async function GET(req: NextRequest) {
           slug: p.slug,
           description: p.description,
           price: p.price,
+          compareAtPrice: p.compareAtPrice,
+          badgeText: p.badgeText,
           primaryImage: p.primaryImage,
           galleryImages,
-          category: p.category,
           variants: p.variants,
-          tags: p.productTags.map((pt) => pt.tag),
           inStock: hasInStockVariant || (!p.variants.length && p.price > 0),
           reviewCount: p._count.reviews,
           averageRating: rating.avg,

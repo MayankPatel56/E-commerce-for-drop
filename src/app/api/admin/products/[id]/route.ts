@@ -33,17 +33,17 @@ const updateProductSchema = z.object({
   compareAtPrice: z.number().min(0).optional().nullable(),
   badgeText: z.string().max(40).optional().nullable(),
   soldLabel: z.string().max(80).optional().nullable(),
+  tagline: z.string().max(255).optional().nullable(),
+  highlightText: z.string().max(255).optional().nullable(),
   videoUrl: z.string().optional().nullable(),
   features: z.array(z.object({ icon: z.string(), label: z.string() })).optional(),
   bundleOffers: z.array(bundleTierSchema).optional(),
-  categoryId: z.number().int().positive("Category ID is required").optional(),
   primaryImage: z.string().optional().nullable(),
   galleryImages: z.array(z.string()).optional().nullable(),
   seoTitle: z.string().optional().nullable(),
   seoDescription: z.string().optional().nullable(),
   isPublished: z.boolean().optional(),
   variants: z.array(variantSchema).optional(),
-  tagIds: z.array(z.number().int()).optional(),
 });
 
 // ─── Slug Collision Handler ───────────────────────────────────────────────────
@@ -86,11 +86,7 @@ export async function GET(
     const product = await db.product.findUnique({
       where: { id: productId },
       include: {
-        category: true,
         variants: true,
-        productTags: {
-          include: { tag: true },
-        },
       },
     });
 
@@ -123,7 +119,7 @@ export async function PUT(
 
     const existing = await db.product.findUnique({
       where: { id: productId },
-      include: { variants: true, productTags: true },
+      include: { variants: true },
     });
     if (!existing) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
@@ -140,72 +136,24 @@ export async function PUT(
 
     const data = parsed.data;
 
-    // Validate category if provided
-    if (data.categoryId !== undefined) {
-      const category = await db.category.findUnique({ where: { id: data.categoryId } });
-      if (!category) {
-        return NextResponse.json({ error: "Category not found" }, { status: 400 });
-      }
-    }
-
-    // Handle variants if provided
-    if (data.variants !== undefined) {
-      // Validate SKU uniqueness: check within request
-      const skuMap = new Map<string, number>();
-      for (const v of data.variants) {
-        const existingV = skuMap.get(v.sku);
-        if (existingV !== undefined) {
-          return NextResponse.json(
-            { error: "Duplicate SKUs in request", details: { sku: v.sku } },
-            { status: 400 }
-          );
-        }
-        skuMap.set(v.sku, v.sku.length);
-      }
-
-      // Check for SKU conflicts with OTHER products (excluding current product's existing variants)
-      const incomingSkus = data.variants.map((v) => v.sku);
-      const existingVariantSkus = existing.variants.map((v) => v.sku);
-      const newSkus = incomingSkus.filter(
-        (s) => !existingVariantSkus.includes(s)
-      );
-
-      if (newSkus.length > 0) {
-        const conflicts = await db.productVariant.findMany({
-          where: { sku: { in: newSkus } },
-          select: { sku: true },
-        });
-        if (conflicts.length > 0) {
-          return NextResponse.json(
-            { error: "Duplicate SKUs", details: { skus: conflicts.map((c) => c.sku) } },
-            { status: 409 }
-          );
-        }
-      }
-    }
-
-    // Validate tag IDs if provided
-    if (data.tagIds !== undefined && data.tagIds.length > 0) {
-      const tagCount = await db.tag.count({
-        where: { id: { in: data.tagIds } },
-      });
-      if (tagCount !== data.tagIds.length) {
-        return NextResponse.json({ error: "One or more tags not found" }, { status: 400 });
-      }
-    }
-
     // Build update data
     const updateData: Record<string, unknown> = {};
     if (data.name !== undefined) {
       updateData.name = data.name;
     }
     if (data.slug !== undefined) {
-      const slugSource = data.slug?.trim() || existing.slug;
-      updateData.slug = await generateUniqueSlug(slugSource, productId, data.slug);
+      updateData.slug = await generateUniqueSlug(data.slug?.trim() || existing.name, productId, data.slug);
     }
     if (data.description !== undefined) updateData.description = data.description;
     if (data.price !== undefined) updateData.price = data.price;
-    if (data.categoryId !== undefined) updateData.categoryId = data.categoryId;
+    if (data.compareAtPrice !== undefined) updateData.compareAtPrice = data.compareAtPrice;
+    if (data.badgeText !== undefined) updateData.badgeText = data.badgeText;
+    if (data.soldLabel !== undefined) updateData.soldLabel = data.soldLabel;
+    if (data.tagline !== undefined) updateData.tagline = data.tagline;
+    if (data.highlightText !== undefined) updateData.highlightText = data.highlightText;
+    if (data.videoUrl !== undefined) updateData.videoUrl = data.videoUrl;
+    if (data.features !== undefined) updateData.features = (data.features.length > 0 ? data.features : null) as any;
+    if (data.bundleOffers !== undefined) updateData.bundleOffers = (data.bundleOffers.length > 0 ? data.bundleOffers : null) as any;
     if (data.primaryImage !== undefined) updateData.primaryImage = data.primaryImage;
     if (data.galleryImages !== undefined) {
       updateData.galleryImages =
@@ -216,21 +164,13 @@ export async function PUT(
     if (data.seoTitle !== undefined) updateData.seoTitle = data.seoTitle;
     if (data.seoDescription !== undefined) updateData.seoDescription = data.seoDescription;
     if (data.isPublished !== undefined) updateData.isPublished = data.isPublished;
-    if (data.compareAtPrice !== undefined) updateData.compareAtPrice = data.compareAtPrice;
-    if (data.badgeText !== undefined) updateData.badgeText = data.badgeText;
-    if (data.soldLabel !== undefined) updateData.soldLabel = data.soldLabel;
-    if (data.videoUrl !== undefined) updateData.videoUrl = data.videoUrl;
-    if (data.features !== undefined) updateData.features = (data.features.length > 0 ? data.features : null) as any;
-    if (data.bundleOffers !== undefined) updateData.bundleOffers = (data.bundleOffers.length > 0 ? data.bundleOffers : null) as any;
 
     // Update product
     const product = await db.product.update({
       where: { id: productId },
       data: updateData,
       include: {
-        category: true,
         variants: true,
-        productTags: { include: { tag: true } },
       },
     });
 
@@ -275,25 +215,11 @@ export async function PUT(
       }
     }
 
-    // Handle tag changes
-    if (data.tagIds !== undefined) {
-      // Delete all existing product tags
-      await db.productTag.deleteMany({ where: { productId } });
-      // Create new ones
-      if (data.tagIds.length > 0) {
-        await db.productTag.createMany({
-          data: data.tagIds.map((tagId) => ({ productId, tagId })),
-        });
-      }
-    }
-
     // Return updated product with fresh data
     const updated = await db.product.findUnique({
       where: { id: productId },
       include: {
-        category: true,
         variants: true,
-        productTags: { include: { tag: true } },
       },
     });
 

@@ -40,12 +40,12 @@ function PageHeader({
 }) {
   const navigate = useStoreNavigate();
   return (
-    <header className="sticky top-0 z-40 border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60">
+    <header className="sticky top-0 z-40 border-b bg-white/95 backdrop-blur supports-backdrop-filter:bg-white/60">
       <div className="mx-auto flex h-14 max-w-4xl items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Button
           variant="ghost"
           size="sm"
-          className="min-h-[44px] min-w-[44px] gap-1.5"
+          className="min-h-11 min-w-11 gap-1.5"
           onClick={() => navigate("home")}
           aria-label="Back to Home"
         >
@@ -686,7 +686,7 @@ export function AboutPage({ onNavigate }: { onNavigate?: (view: string, data?: R
               </p>
               <Button
                 size="lg"
-                className="min-h-[44px] font-semibold"
+                className="min-h-11 font-semibold"
                 onClick={() => navigate("shop")}
               >
                 Shop Now
@@ -732,7 +732,7 @@ export function ContactPage({ onNavigate }: { onNavigate?: (view: string, data?:
               <Button
                 variant="outline"
                 size="sm"
-                className="mt-3 min-h-[44px] gap-1.5 border-amber-300 text-amber-900 hover:bg-amber-100"
+                className="mt-3 min-h-11 gap-1.5 border-amber-300 text-amber-900 hover:bg-amber-100"
                 onClick={() => navigate("track-order")}
               >
                 Track Your Order
@@ -875,7 +875,7 @@ export function FaqPage({ onNavigate }: { onNavigate?: (view: string, data?: Rec
               <p className="mt-1 text-xs text-muted-foreground">{error}</p>
               <Button
                 variant="outline"
-                className="mt-4 min-h-[44px]"
+                className="mt-4 min-h-11"
                 onClick={() => navigate("contact")}
               >
                 Contact Us Instead
@@ -932,7 +932,7 @@ export function FaqPage({ onNavigate }: { onNavigate?: (view: string, data?: Rec
                 </p>
                 <Button
                   size="lg"
-                  className="min-h-[44px] font-semibold"
+                  className="min-h-11 font-semibold"
                   onClick={() => navigate("contact")}
                 >
                   Contact Us

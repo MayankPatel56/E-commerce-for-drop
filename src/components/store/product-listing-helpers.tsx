@@ -2,26 +2,12 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Search, SlidersHorizontal, Star, X } from "lucide-react";
-
-interface Category {
-  id: number;
-  name: string;
-  slug: string;
-  productCount: number;
-}
-
-interface Tag {
-  id: number;
-  name: string;
-  productCount: number;
-}
 
 interface StarRatingProps {
   rating: number;
@@ -103,12 +89,6 @@ interface FilterSidebarContentProps {
   searchInput: string;
   onSearchInputChange: (value: string) => void;
   isFiltersLoading: boolean;
-  categories: Category[];
-  selectedCategory: string;
-  onCategoryChange: (slug: string) => void;
-  tags: Tag[];
-  selectedTags: number[];
-  onTagToggle: (tagId: number) => void;
   minPrice: string;
   onMinPriceChange: (val: string) => void;
   maxPrice: string;
@@ -126,12 +106,6 @@ export function FilterSidebarContent({
   searchInput,
   onSearchInputChange,
   isFiltersLoading,
-  categories,
-  selectedCategory,
-  onCategoryChange,
-  tags,
-  selectedTags,
-  onTagToggle,
   minPrice,
   onMinPriceChange,
   maxPrice,
@@ -158,115 +132,6 @@ export function FilterSidebarContent({
             className="pl-9 min-h-[44px]"
           />
         </div>
-      </div>
-
-      <Separator />
-
-      {/* Category Filter */}
-      <div className="space-y-1.5">
-        <Label className="text-sm font-medium">Category</Label>
-        {isFiltersLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-9 w-full" />
-            ))}
-          </div>
-        ) : categories.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No categories</p>
-        ) : (
-          <div className="space-y-1 max-h-52 overflow-y-auto custom-scrollbar">
-            <label
-              className={`flex items-center gap-2 min-h-[40px] px-2 py-1.5 rounded-md cursor-pointer hover:bg-muted transition-colors ${
-                selectedCategory === "" ? "bg-muted font-medium" : ""
-              }`}
-            >
-              <input
-                type="radio"
-                name="category"
-                checked={selectedCategory === ""}
-                onChange={() => onCategoryChange("")}
-                className="accent-primary"
-              />
-              <span className="text-sm">All Categories</span>
-            </label>
-            {categories.map((cat) => (
-              <label
-                key={cat.id}
-                className={`flex items-center justify-between gap-2 min-h-[40px] px-2 py-1.5 rounded-md cursor-pointer hover:bg-muted transition-colors ${
-                  selectedCategory === cat.slug ? "bg-muted font-medium" : ""
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <input
-                    type="radio"
-                    name="category"
-                    checked={selectedCategory === cat.slug}
-                    onChange={() => onCategoryChange(cat.slug)}
-                    className="accent-primary shrink-0"
-                  />
-                  <span className="text-sm truncate">{cat.name}</span>
-                </div>
-                <span className="text-xs text-muted-foreground shrink-0">
-                  {cat.productCount}
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <Separator />
-
-      {/* Tags Filter */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <Label className="text-sm font-medium">
-            Tags{" "}
-            {selectedTags.length > 0 && (
-              <span className="text-muted-foreground">
-                ({selectedTags.length} selected)
-              </span>
-            )}
-          </Label>
-          {selectedTags.length > 0 && (
-            <button
-              onClick={() => onTagToggle(-1)}
-              className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline min-h-[28px]"
-            >
-              Clear tags
-            </button>
-          )}
-        </div>
-        {isFiltersLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-8 w-full" />
-            ))}
-          </div>
-        ) : tags.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No tags available</p>
-        ) : (
-          <div className="space-y-1 max-h-48 overflow-y-auto custom-scrollbar">
-            {tags.map((tag) => (
-              <label
-                key={tag.id}
-                className="flex items-center justify-between gap-2 min-h-[40px] px-2 py-1.5 rounded-md cursor-pointer hover:bg-muted transition-colors"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Checkbox
-                    checked={selectedTags.includes(tag.id)}
-                    onCheckedChange={() => onTagToggle(tag.id)}
-                    className="shrink-0"
-                  />
-                  <span className="text-sm truncate">{tag.name}</span>
-                </div>
-                <span className="text-xs text-muted-foreground shrink-0">
-                  {tag.productCount}
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
       </div>
 
       <Separator />

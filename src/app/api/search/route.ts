@@ -33,7 +33,6 @@ export async function GET(req: NextRequest) {
       skip: (page - 1) * limit,
       take: limit,
       include: {
-        category: { select: { id: true, name: true, slug: true } },
         variants: {
           select: {
             id: true,
@@ -42,11 +41,6 @@ export async function GET(req: NextRequest) {
             price: true,
             stockQuantity: true,
             isOutOfStock: true,
-          },
-        },
-        productTags: {
-          include: {
-            tag: { select: { id: true, name: true } },
           },
         },
         _count: {
@@ -91,9 +85,7 @@ export async function GET(req: NextRequest) {
           price: p.price,
           primaryImage: p.primaryImage,
           galleryImages,
-          category: p.category,
           variants: p.variants,
-          tags: p.productTags.map((pt) => pt.tag),
           inStock: hasInStockVariant || (!p.variants.length && p.price > 0),
           reviewCount: p._count.reviews,
           averageRating: rating.avg,

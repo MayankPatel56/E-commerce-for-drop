@@ -10,14 +10,8 @@ export async function fetchProduct(slug: string): Promise<Product | null> {
   const product = await db.product.findUnique({
     where: { slug },
     include: {
-      category: { select: { id: true, name: true, slug: true } },
       variants: {
         orderBy: [{ variantType: "asc" }, { variantValue: "asc" }],
-      },
-      productTags: {
-        include: {
-          tag: { select: { id: true, name: true } },
-        },
       },
       reviews: {
         where: { status: "approved" },
@@ -80,6 +74,8 @@ export async function fetchProduct(slug: string): Promise<Product | null> {
     compareAtPrice: product.compareAtPrice,
     badgeText: product.badgeText,
     soldLabel: product.soldLabel,
+    tagline: product.tagline,
+    highlightText: product.highlightText,
     videoUrl: product.videoUrl,
     features: (product.features as (ProductFeature | { icon: string; label: string })[] | null) ?? [],
     bundleOffers: (product.bundleOffers as ProductBundleOffer[] | null) ?? [],
@@ -87,7 +83,6 @@ export async function fetchProduct(slug: string): Promise<Product | null> {
     galleryImages,
     seoTitle: product.seoTitle,
     seoDescription: product.seoDescription,
-    category: product.category,
     variants: product.variants.map((v) => ({
       id: v.id,
       sku: v.sku,
@@ -99,7 +94,6 @@ export async function fetchProduct(slug: string): Promise<Product | null> {
       isOutOfStock: v.isOutOfStock,
     })),
     variantTypes,
-    tags: product.productTags.map((pt) => pt.tag),
     reviews: approvedReviews.map((r) => ({
       id: r.id,
       rating: r.rating,

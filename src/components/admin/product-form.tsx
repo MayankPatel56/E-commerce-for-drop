@@ -8,20 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Separator } from "@/components/ui/separator";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Loader2,
   Upload,
@@ -29,19 +19,7 @@ import {
   ImagePlus,
   AlertCircle,
   ChevronDown,
-  Tag,
 } from "lucide-react";
-
-interface Category {
-  id: number;
-  name: string;
-  slug: string;
-}
-
-interface Tag {
-  id: number;
-  name: string;
-}
 
 interface ProductFormProps {
   productId?: number;
@@ -64,16 +42,11 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Reference data
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [tags, setTags] = useState<Tag[]>([]);
-
   // Form fields
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
-  const [categoryId, setCategoryId] = useState("");
   const [seoTitle, setSeoTitle] = useState("");
   const [seoDescription, setSeoDescription] = useState("");
   const [isPublished, setIsPublished] = useState(false);
@@ -82,6 +55,8 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
   const [compareAtPrice, setCompareAtPrice] = useState("");
   const [badgeText, setBadgeText] = useState("");
   const [soldLabel, setSoldLabel] = useState("");
+  const [tagline, setTagline] = useState("");
+  const [highlightText, setHighlightText] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [features, setFeatures] = useState<{ icon: string; label: string }[]>([]);
   const [bundleOffers, setBundleOffers] = useState<
@@ -101,10 +76,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
   const [galleryPreviews, setGalleryPreviews] = useState<string[]>([]);
-
-  // Tags selection
-  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
-  const [tagPopoverOpen, setTagPopoverOpen] = useState(false);
 
   // Slug auto-generate tracking
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
@@ -130,32 +101,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
     }
   }, []);
 
-  // Fetch categories and tags on mount
-  useEffect(() => {
-    const fetchData = async () => {
-      setIsLoading(true);
-      try {
-        const [catRes, tagRes] = await Promise.all([
-          fetch("/api/categories"),
-          fetch("/api/tags"),
-        ]);
-        if (catRes.ok) {
-          const catData = await catRes.json();
-          setCategories(Array.isArray(catData) ? catData : catData.categories || []);
-        }
-        if (tagRes.ok) {
-          const tagData = await tagRes.json();
-          setTags(tagData.tags || []);
-        }
-      } catch {
-        // Silent fail
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchData();
-  }, []);
-
   // Fetch product data if editing
   useEffect(() => {
     if (!productId) return;
@@ -171,7 +116,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
         setSlug(p.slug || "");
         setDescription(p.description || "");
         setPrice(String(p.price || ""));
-        setCategoryId(String(p.categoryId || ""));
         setSeoTitle(p.seoTitle || "");
         setSeoDescription(p.seoDescription || "");
         setIsPublished(p.isPublished || false);
@@ -179,9 +123,11 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
         setCompareAtPrice(p.compareAtPrice != null ? String(p.compareAtPrice) : "");
         setBadgeText(p.badgeText || "");
         setSoldLabel(p.soldLabel || "");
+        setTagline(p.tagline || "");
+        setHighlightText(p.highlightText || "");
         setVideoUrl(p.videoUrl || "");
         setFeatures(Array.isArray(p.features) ? p.features : []);
-    setBundleOffers(Array.isArray(p.bundleOffers) ? p.bundleOffers : []);
+        setBundleOffers(Array.isArray(p.bundleOffers) ? p.bundleOffers : []);
 
         // Images
         if (p.primaryImage) {
@@ -193,11 +139,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
         if (p.galleryImages && Array.isArray(p.galleryImages)) {
           setGalleryImages(p.galleryImages);
           setGalleryPreviews(p.galleryImages);
-        }
-
-        // Tags - route returns productTags: [{ tag: { id, name } }, ...]
-        if (p.productTags && Array.isArray(p.productTags)) {
-          setSelectedTagIds(p.productTags.map((pt: { tag: Tag }) => pt.tag.id));
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load product");
@@ -280,7 +221,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
     if (!name.trim()) return "Product name is required";
     if (name.trim().length < 2) return "Product name must be at least 2 characters";
     if (!price || isNaN(Number(price)) || Number(price) <= 0) return "Valid price is required";
-    if (!categoryId) return "Category is required";
     return null;
   };
 
@@ -325,16 +265,16 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
         compareAtPrice: compareAtPrice.trim() ? Number(compareAtPrice) : null,
         badgeText: badgeText.trim() || null,
         soldLabel: soldLabel.trim() || null,
+        tagline: tagline.trim() || null,
+        highlightText: highlightText.trim() || null,
         videoUrl: videoUrl.trim() || null,
         features,
         bundleOffers: bundleOffers.filter((b) => b.label.trim() && b.price > 0),
-        categoryId: Number(categoryId),
         seoTitle: seoTitle.trim() || null,
         seoDescription: seoDescription.trim() || null,
         isPublished,
         primaryImage: finalPrimaryImage || null,
         galleryImages: finalGalleryImages,
-        tagIds: selectedTagIds,
       };
 
       const url = productId
@@ -364,17 +304,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
       setIsSubmitting(false);
     }
   };
-
-  // Tag toggle
-  const toggleTag = (tagId: number) => {
-    setSelectedTagIds((prev) =>
-      prev.includes(tagId)
-        ? prev.filter((id) => id !== tagId)
-        : [...prev, tagId]
-    );
-  };
-
-  const selectedTags = tags.filter((t) => selectedTagIds.includes(t.id));
 
   if (isLoading && productId) {
     return (
@@ -466,22 +395,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
             disabled={isSubmitting}
           />
         </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="product-category">Category *</Label>
-          <Select value={categoryId} onValueChange={setCategoryId} disabled={isSubmitting}>
-            <SelectTrigger className="min-h-11">
-              <SelectValue placeholder="Select category" />
-            </SelectTrigger>
-            <SelectContent>
-              {categories.map((cat) => (
-                <SelectItem key={cat.id} value={String(cat.id)}>
-                  {cat.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
       </div>
 
       <Separator />
@@ -529,6 +442,30 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
           </div>
 
           <div className="space-y-2">
+            <Label htmlFor="product-tagline">Tagline</Label>
+            <Input
+              id="product-tagline"
+              placeholder="Short tagline under product name"
+              maxLength={255}
+              value={tagline}
+              onChange={(e) => setTagline(e.target.value)}
+              disabled={isSubmitting}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="product-highlight-text">Highlight text</Label>
+            <Input
+              id="product-highlight-text"
+              placeholder="e.g., Chhota aur lightweight"
+              maxLength={255}
+              value={highlightText}
+              onChange={(e) => setHighlightText(e.target.value)}
+              disabled={isSubmitting}
+            />
+          </div>
+
+          <div className="space-y-2">
             <Label htmlFor="product-video">Video URL (optional)</Label>
             <Input
               id="product-video"
@@ -538,170 +475,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
               disabled={isSubmitting}
             />
           </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Feature Highlights</Label>
-          <p className="text-xs text-muted-foreground">
-            Icon name (Lucide icon, e.g. &quot;Zap&quot;, &quot;Battery&quot;, &quot;Volume2&quot;) + short label — shown as icons below the product image.
-          </p>
-          {features.map((f, idx) => (
-            <div key={idx} className="flex gap-2 items-start">
-              <Input
-                placeholder="Icon name (e.g. Zap)"
-                value={f.icon}
-                onChange={(e) => {
-                  const next = [...features];
-                  next[idx] = { ...next[idx], icon: e.target.value };
-                  setFeatures(next);
-                }}
-                disabled={isSubmitting}
-                className="w-1/3"
-              />
-              <Input
-                placeholder="Label (e.g. LED Power Display)"
-                value={f.label}
-                onChange={(e) => {
-                  const next = [...features];
-                  next[idx] = { ...next[idx], label: e.target.value };
-                  setFeatures(next);
-                }}
-                disabled={isSubmitting}
-                className="flex-1"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setFeatures(features.filter((_, i) => i !== idx))}
-                disabled={isSubmitting}
-                className="min-h-11 min-w-11"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          ))}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setFeatures([...features, { icon: "", label: "" }])}
-            disabled={isSubmitting || features.length >= 6}
-            className="min-h-11"
-          >
-            + Add Feature
-          </Button>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Bundle &amp; Save (quantity discount tiers)</Label>
-          <p className="text-xs text-muted-foreground">
-            Har tier ka Deal Price aur Original Price (strikethrough) independently set karo — original price sirf perceived-value ke liye hai, unit-price × quantity se automatically calculate nahi hota.
-          </p>
-          {bundleOffers.map((tier, idx) => (
-            <div key={idx} className="rounded-lg border p-3 space-y-2">
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-xs">Quantity</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={tier.quantity}
-                    onChange={(e) => {
-                      const next = [...bundleOffers];
-                      next[idx] = { ...next[idx], quantity: Number(e.target.value) || 1 };
-                      setBundleOffers(next);
-                    }}
-                    disabled={isSubmitting}
-                  />
-                </div>
-                <div className="space-y-1 col-span-2 md:col-span-1">
-                  <Label className="text-xs">Label</Label>
-                  <Input
-                    placeholder="Buy 2 Get 1 FREE"
-                    value={tier.label}
-                    onChange={(e) => {
-                      const next = [...bundleOffers];
-                      next[idx] = { ...next[idx], label: e.target.value };
-                      setBundleOffers(next);
-                    }}
-                    disabled={isSubmitting}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Deal Price (₹)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={tier.price}
-                    onChange={(e) => {
-                      const next = [...bundleOffers];
-                      next[idx] = { ...next[idx], price: Number(e.target.value) || 0 };
-                      setBundleOffers(next);
-                    }}
-                    disabled={isSubmitting}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Original Price (₹)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="optional"
-                    value={tier.compareAtPrice ?? ""}
-                    onChange={(e) => {
-                      const next = [...bundleOffers];
-                      next[idx] = { ...next[idx], compareAtPrice: e.target.value ? Number(e.target.value) : null };
-                      setBundleOffers(next);
-                    }}
-                    disabled={isSubmitting}
-                  />
-                </div>
-              </div>
-              <div className="flex gap-2 items-end">
-                <div className="space-y-1 flex-1">
-                  <Label className="text-xs">Badge (optional)</Label>
-                  <Input
-                    placeholder="Limited Time Deal"
-                    value={tier.badge ?? ""}
-                    onChange={(e) => {
-                      const next = [...bundleOffers];
-                      next[idx] = { ...next[idx], badge: e.target.value || null };
-                      setBundleOffers(next);
-                    }}
-                    disabled={isSubmitting}
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setBundleOffers(bundleOffers.filter((_, i) => i !== idx))}
-                  disabled={isSubmitting}
-                  className="min-h-11 min-w-11"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          ))}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setBundleOffers([
-                ...bundleOffers,
-                { quantity: bundleOffers.length + 1, label: "", price: 0, compareAtPrice: null, badge: null },
-              ])
-            }
-            disabled={isSubmitting || bundleOffers.length >= 5}
-            className="min-h-11"
-          >
-            + Add Bundle Tier
-          </Button>
         </div>
       </div>
 
@@ -840,62 +613,6 @@ export function ProductForm({ productId, onSuccess, onCancel }: ProductFormProps
             ))}
           </div>
         )}
-      </div>
-
-      <Separator />
-
-      {/* Tags */}
-      <div className="space-y-3">
-        <Label>Tags</Label>
-        <div className="flex flex-wrap gap-2">
-          {selectedTags.map((tag) => (
-            <Badge
-              key={tag.id}
-              variant="secondary"
-              className="cursor-pointer px-3 py-1.5 min-h-8"
-              onClick={() => toggleTag(tag.id)}
-            >
-              {tag.name}
-              <X className="ml-1.5 h-3 w-3" />
-            </Badge>
-          ))}
-          <Popover open={tagPopoverOpen} onOpenChange={setTagPopoverOpen}>
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="min-h-11 min-w-11"
-              >
-                <Tag className="h-4 w-4 mr-2" />
-                Select Tags
-                <ChevronDown className="h-3 w-3 ml-1" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-64 p-3" align="start">
-              <ScrollArea className="max-h-48">
-                <div className="space-y-2">
-                  {tags.length === 0 && (
-                    <p className="text-sm text-muted-foreground">No tags available</p>
-                  )}
-                  {tags.map((tag) => (
-                    <div
-                      key={tag.id}
-                      className="flex items-center gap-2 cursor-pointer min-h-11 px-2 py-1 rounded-md hover:bg-accent"
-                      onClick={() => toggleTag(tag.id)}
-                    >
-                      <Checkbox
-                        checked={selectedTagIds.includes(tag.id)}
-                        onCheckedChange={() => toggleTag(tag.id)}
-                      />
-                      <span className="text-sm">{tag.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </ScrollArea>
-            </PopoverContent>
-          </Popover>
-        </div>
       </div>
 
       <Separator />

@@ -24,7 +24,7 @@ export function ProductJsonLd({ product, siteUrl }: ProductJsonLdProps) {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
-    image: images.length > 0 ? images : [`${siteUrl}/loko.png`],
+    image: images.length > 0 ? images : [`${siteUrl}/logo.png`],
     description:
       product.seoDescription ||
       product.description ||
@@ -56,10 +56,6 @@ export function ProductJsonLd({ product, siteUrl }: ProductJsonLdProps) {
       bestRating: "5",
       worstRating: "1",
     };
-  }
-
-  if (product.category) {
-    jsonLd.category = product.category.name;
   }
 
   return (

@@ -63,9 +63,12 @@ export async function GET(
       customer: order.customer,
       items: order.orderItems.map((item) => ({
         id: item.id,
+        variantId: item.variantId,
         quantity: item.quantity,
         unitPrice: item.unitPrice,
-        lineTotal: item.unitPrice * item.quantity,
+        // OrderItem has no lineTotal column; compute it server-side so the
+        // client always receives a concrete number (never undefined).
+        lineTotal: Number((item.unitPrice * item.quantity).toFixed(2)),
         variantSnapshot: item.variantSnapshot ?? null,
         variant: item.variant
           ? {

@@ -12,14 +12,6 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ??
   "https://www.indicoreoriginals.me";
 
-console.log("ENV CHECK:", {
-  DATABASE_URL: !!process.env.DATABASE_URL,
-  DIRECT_URL: !!process.env.DIRECT_URL,
-  NEXTAUTH_SECRET: !!process.env.NEXTAUTH_SECRET,
-  SUPABASE_URL: !!process.env.NEXT_PUBLIC_SUPABASE_URL,
-  SITE_URL,
-});
-
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -36,7 +28,7 @@ export const metadata: Metadata = {
     "Shop curated products from Indicore Originals. Modern, mobile-first e-commerce platform with COD payment.",
   metadataBase: new URL(SITE_URL),
   icons: {
-    icon: "/loko.png",
+    icon: "/logo.png",
   },
 };
 
@@ -50,9 +42,9 @@ export default function RootLayout({
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
      <CartProvider>
         <Preloader />
-        <TrackingInit />
         {children}
         <Toaster />
+        <TrackingInit />
       </CartProvider>
       </body>
     </html>

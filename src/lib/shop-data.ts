@@ -1,15 +1,7 @@
 import { db } from "@/lib/db";
-import type {
-  ProductCategory,
-  ProductTag,
-  Product,
-  ProductFeature,
-  ProductBundleOffer,
-} from "./product-types";
+import type { Product, ProductFeature, ProductBundleOffer } from "./product-types";
 
 interface FetchProductsOptions {
-  categorySlug?: string;
-  tagIds?: number[];
   inStockOnly?: boolean;
   minPrice?: number;
   maxPrice?: number;
@@ -21,8 +13,6 @@ interface FetchProductsOptions {
 
 interface ProductListingData {
   products: Product[];
-  categories: (ProductCategory & { productCount: number })[];
-  tags: (ProductTag & { productCount: number })[];
   pagination: {
     page: number;
     limit: number;
@@ -32,19 +22,15 @@ interface ProductListingData {
 }
 
 /**
- * Fetches product listing data (products, categories, tags) from Prisma.
+ * Fetches product listing data (products) from Prisma.
  * Designed for server-side usage.
  */
 export async function fetchProductListingData(
   options: FetchProductsOptions
 ): Promise<ProductListingData> {
-  const { categorySlug, tagIds, inStockOnly, minPrice, maxPrice, searchQuery, sort, page = 1, limit = 20 } = options;
+  const { inStockOnly, minPrice, maxPrice, searchQuery, sort, page = 1, limit = 20 } = options;
 
   const productWhere: Record<string, unknown> = { isPublished: true };
-
-  if (categorySlug) {
-    productWhere.category = { slug: categorySlug };
-  }
 
   if (inStockOnly) {
     productWhere.variants = {
@@ -66,14 +52,6 @@ export async function fetchProductListingData(
     productWhere.name = { contains: searchQuery, mode: "insensitive" };
   }
 
-  if (tagIds && tagIds.length > 0) {
-    productWhere.productTags = {
-      some: {
-        tagId: { in: tagIds },
-      },
-    };
-  }
-
   let orderBy: Record<string, string> = { createdAt: "desc" };
   if (sort === "price_asc") orderBy = { price: "asc" };
   else if (sort === "price_desc") orderBy = { price: "desc" };
@@ -82,7 +60,7 @@ export async function fetchProductListingData(
   const skip = (page - 1) * limit;
 
   // Fetch data in parallel (first pass)
-  const [totalProducts, productsData, categoriesData, tagsData] = await Promise.all([
+  const [totalProducts, productsData] = await Promise.all([
     db.product.count({ where: productWhere }),
     db.product.findMany({
       where: productWhere,
@@ -90,7 +68,6 @@ export async function fetchProductListingData(
       skip,
       take: limit,
       include: {
-        category: { select: { id: true, name: true, slug: true } },
         variants: {
           select: {
             id: true,
@@ -103,21 +80,8 @@ export async function fetchProductListingData(
             isOutOfStock: true,
           },
         },
-        productTags: {
-          include: {
-            tag: { select: { id: true, name: true } },
-          },
-        },
         _count: { select: { reviews: { where: { status: "approved" } } } },
       },
-    }),
-    db.category.findMany({
-      select: { id: true, name: true, slug: true, _count: { select: { products: { where: { isPublished: true } } } } },
-      orderBy: { name: "asc" },
-    }),
-    db.tag.findMany({
-      select: { id: true, name: true, _count: { select: { productTags: { where: { product: { isPublished: true } } } } } },
-      orderBy: { name: "asc" },
     }),
   ]);
 
@@ -175,6 +139,8 @@ export async function fetchProductListingData(
       compareAtPrice: p.compareAtPrice,
       badgeText: p.badgeText,
       soldLabel: p.soldLabel,
+      tagline: p.tagline,
+      highlightText: p.highlightText,
       videoUrl: p.videoUrl,
       features: (p.features as ProductFeature[] | null) ?? [],
       bundleOffers: (p.bundleOffers as ProductBundleOffer[] | null) ?? [],
@@ -182,13 +148,11 @@ export async function fetchProductListingData(
       galleryImages,
       seoTitle: p.seoTitle,
       seoDescription: p.seoDescription,
-      category: p.category,
       variants: p.variants.map(v => ({
         ...v,
         sku: v.sku ?? "",
       })),
       variantTypes,
-      tags: p.productTags.map((pt) => pt.tag),
       reviews: [], // Reviews are not fetched in listing for performance
       averageRating: rating.avg,
       reviewCount: rating.count,
@@ -197,13 +161,8 @@ export async function fetchProductListingData(
     };
   });
 
-  const categories = categoriesData.map(c => ({ ...c, productCount: c._count.products }));
-  const tags = tagsData.map(t => ({ ...t, productCount: t._count.productTags }));
-
   return {
     products,
-    categories,
-    tags,
     pagination: {
       page,
       limit,

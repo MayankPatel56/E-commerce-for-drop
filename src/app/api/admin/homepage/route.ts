@@ -8,7 +8,6 @@ import { z } from "zod";
 const updateHomepageSchema = z.object({
   heroBanner: z.unknown().optional(),
   featuredProductIds: z.array(z.number()).optional(),
-  categoriesSection: z.unknown().optional(),
   whyChooseUs: z.array(z.record(z.string(), z.unknown())).optional(),
   customerReviews: z.record(z.string(), z.unknown()).optional(),
   footer: z.unknown().optional(),

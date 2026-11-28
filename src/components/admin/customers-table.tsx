@@ -308,8 +308,8 @@ export function CustomersTable() {
       {/* Desktop Table */}
       {!isLoading && !error && customers.length > 0 && (
         <div className="hidden md:block">
-          <div className="max-h-[calc(100vh-18rem)] overflow-y-auto rounded-md border scrollbar-thin">
-            <div className="min-w-[740px]">
+          <div className="overflow-x-auto rounded-md border scrollbar-thin">
+            <div className="min-w-[740px] max-h-[calc(100vh-18rem)] overflow-y-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">

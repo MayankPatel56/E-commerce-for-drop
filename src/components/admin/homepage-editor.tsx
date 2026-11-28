@@ -50,14 +50,7 @@ interface Product {
   id: number;
   name: string;
   isPublished: boolean;
-  categoryId?: number | null;
   images?: { url: string }[];
-}
-
-interface Category {
-  id: number;
-  name: string;
-  _count: { products: number };
 }
 
 interface WhyChooseItem {
@@ -75,9 +68,6 @@ interface HomepageData {
     cta_link: string;
   } | null;
   featuredProductIds: number[] | null;
-  categoriesSection: {
-    display_categories: number[];
-  } | null;
   whyChooseUs: WhyChooseItem[] | null;
   customerReviews: {
     max_reviews_to_show: number;
@@ -115,7 +105,6 @@ const DEFAULT_REVIEWS = { max_reviews_to_show: 6 };
 export function HomepageEditor() {
   const [data, setData] = useState<HomepageData | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -123,7 +112,6 @@ export function HomepageEditor() {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     hero: true,
     featured: false,
-    categories: false,
     whyChooseUs: false,
     reviews: false,
     faq: false,
@@ -136,10 +124,9 @@ export function HomepageEditor() {
     setIsLoading(true);
     setError(null);
     try {
-      const [hpRes, prodRes, catRes] = await Promise.all([
+      const [hpRes, prodRes] = await Promise.all([
         fetch("/api/admin/homepage"),
         fetch("/api/admin/products?limit=100&published=true"),
-        fetch("/api/admin/categories?active=true"),
       ]);
 
       if (!hpRes.ok) throw new Error("Failed to fetch homepage content");
@@ -151,11 +138,6 @@ export function HomepageEditor() {
         const prodJson = await prodRes.json();
         const allProducts = prodJson.products || [];
         setProducts(allProducts);
-      }
-
-      if (catRes.ok) {
-        const catJson = await catRes.json();
-        setCategories(catJson.categories || []);
       }
     } catch (err) {
       setError(
@@ -194,17 +176,6 @@ export function HomepageEditor() {
         ? current.filter((id) => id !== productId)
         : [...current, productId];
       return { ...prev, featuredProductIds: next };
-    });
-  };
-
-  const toggleCategoryDisplay = (categoryId: number) => {
-    setData((prev) => {
-      if (!prev) return prev;
-      const current = prev.categoriesSection?.display_categories || [];
-      const next = current.includes(categoryId)
-        ? current.filter((id) => id !== categoryId)
-        : [...current, categoryId];
-      return { ...prev, categoriesSection: { display_categories: next } };
     });
   };
 
@@ -306,7 +277,6 @@ export function HomepageEditor() {
         body: JSON.stringify({
           heroBanner: data.heroBanner,
           featuredProductIds: data.featuredProductIds,
-          categoriesSection: data.categoriesSection,
           whyChooseUs: data.whyChooseUs,
           customerReviews: data.customerReviews || DEFAULT_REVIEWS,
           footer: data.footer,
@@ -387,7 +357,6 @@ export function HomepageEditor() {
 
   const hero = data.heroBanner || DEFAULT_HERO;
   const featuredIds = data.featuredProductIds || [];
-  const displayCategories = data.categoriesSection?.display_categories || [];
   const whyItems = data.whyChooseUs || [];
   const maxReviews = data.customerReviews?.max_reviews_to_show ?? 6;
   const footer = data.footer || DEFAULT_FOOTER;
@@ -673,90 +642,7 @@ export function HomepageEditor() {
         </Card>
       </Collapsible>
 
-      {/* Section C: Categories Section */}
-      <Collapsible
-        open={openSections.categories}
-        onOpenChange={() => toggleSection("categories")}
-      >
-        <Card className="border-0 shadow-sm hover:shadow-md transition-shadow">
-          <CollapsibleTrigger className="w-full" asChild>
-            <CardHeader className="cursor-pointer hover:bg-muted/30 transition-colors py-4 rounded-t-2xl">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
-                    <LayoutGrid className="h-5 w-5 text-primary" />
-                  </div>
-                  <div className="text-left">
-                    <CardTitle className="text-base">Categories Section</CardTitle>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {displayCategories.length} categories displayed
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary" className="text-xs">
-                    {displayCategories.length} / {categories.length}
-                  </Badge>
-                  <ChevronDown
-                    className={`h-5 w-5 text-muted-foreground transition-transform ${
-                      openSections.categories ? "rotate-180" : ""
-                    }`}
-                  />
-                </div>
-              </div>
-            </CardHeader>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <CardContent className="pt-0">
-              <Separator className="mb-4" />
-              {categories.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4 text-center">
-                  No categories found. Create categories first.
-                </p>
-              ) : (
-                <div className="max-h-64 overflow-y-auto space-y-1 pr-2">
-                  {categories.map((category) => {
-                    const isVisible = displayCategories.includes(category.id);
-                    return (
-                      <motion.div
-                        key={category.id}
-                        whileHover={{ x: 4 }}
-                        className={`flex items-center justify-between px-4 py-3 rounded-xl transition-all ${
-                          isVisible ? "bg-primary/5 border border-primary/20" : "hover:bg-muted/30"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <Switch
-                            checked={isVisible}
-                            onCheckedChange={() =>
-                              toggleCategoryDisplay(category.id)
-                            }
-                            aria-label={`Show ${category.name} on homepage`}
-                          />
-                          <span className="text-sm font-medium">
-                            {category.name}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="secondary" className="text-xs">
-                            {category._count.products} product
-                            {category._count.products !== 1 ? "s" : ""}
-                          </Badge>
-                          {isVisible && (
-                            <CheckCircle2 className="h-4 w-4 text-green-500" />
-                          )}
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </CollapsibleContent>
-        </Card>
-      </Collapsible>
-
-      {/* Section D: Why Choose Us */}
+      {/* Section C: Why Choose Us */}
       <Collapsible
         open={openSections.whyChooseUs}
         onOpenChange={() => toggleSection("whyChooseUs")}

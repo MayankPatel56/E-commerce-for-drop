@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { PrismaClient, Prisma } from "@prisma/client";
 
 type ProductWithRelations = Prisma.ProductGetPayload<{
-  include: { variants: true; productTags: true };
+  include: { variants: true };
 }>;
 
 
@@ -81,7 +81,6 @@ const adminPassword = await bcrypt.hash(adminPasswordPlain, 10);
     cta_link: "/shop",
   },
   featuredProductIds: [],
-  categoriesSection: { display_categories: [] },
   whyChooseUs: [
     { icon: "truck", title: "Free Shipping", description: "On orders above ₹299" },
     { icon: "shield-check", title: "Secure Payments", description: "COD available" },
@@ -108,28 +107,7 @@ await db.homepageContent.upsert({
 
   // ─── Phase 3: Seed sample storefront data ──────────────────────────────
 
-  // 4. Seed categories
-  const categories = await Promise.all([
-    db.category.upsert({ where: { name: "T-Shirts" }, update: {}, create: { name: "T-Shirts", slug: "tshirts" } }),
-    db.category.upsert({ where: { name: "Hoodies" }, update: {}, create: { name: "Hoodies", slug: "hoodies" } }),
-    db.category.upsert({ where: { name: "Accessories" }, update: {}, create: { name: "Accessories", slug: "accessories" } }),
-    db.category.upsert({ where: { name: "Jackets" }, update: {}, create: { name: "Jackets", slug: "jackets" } }),
-  ]);
-  console.log(`✅ Categories seeded (${categories.length})`);
-
-  // 5. Seed tags
-  const tags = await Promise.all([
-    db.tag.upsert({ where: { name: "cotton" }, update: {}, create: { name: "cotton" } }),
-    db.tag.upsert({ where: { name: "premium" }, update: {}, create: { name: "premium" } }),
-    db.tag.upsert({ where: { name: "bestseller" }, update: {}, create: { name: "bestseller" } }),
-    db.tag.upsert({ where: { name: "new-arrival" }, update: {}, create: { name: "new-arrival" } }),
-    db.tag.upsert({ where: { name: "summer" }, update: {}, create: { name: "summer" } }),
-    db.tag.upsert({ where: { name: "winter" }, update: {}, create: { name: "winter" } }),
-    db.tag.upsert({ where: { name: "unisex" }, update: {}, create: { name: "unisex" } }),
-  ]);
-  console.log(`✅ Tags seeded (${tags.length})`);
-
-  // 6. Seed FAQs
+  // 4. Seed FAQs
   const faqs = [
     { question: "What payment methods do you accept?", answer: "We currently accept Cash on Delivery (COD) for all orders. Pay when your order arrives at your doorstep.", displayOrder: 1 },
     { question: "How long does delivery take?", answer: "Standard delivery takes 5-7 business days across India. You will receive updates via phone from our team.", displayOrder: 2 },
@@ -148,7 +126,7 @@ await db.homepageContent.upsert({
   }
   console.log(`✅ FAQs seeded (${faqs.length})`);
 
-  // 7. Seed sample products with variants and tags
+  // 5. Seed sample products with variants
   const productsData = [
     {
       name: "Classic Black T-Shirt",
@@ -156,14 +134,12 @@ await db.homepageContent.upsert({
       description: "A timeless black t-shirt crafted from premium 100% cotton. Features a relaxed fit with a soft hand feel, perfect for everyday wear. Durable stitching and color that lasts.",
       price: 599,
       primaryImage: "",
-      categoryId: categories[0].id,
-      published: true,
-      tags: [tags[0].id, tags[2].id, tags[6].id], // cotton, bestseller, unisex
+      isPublished: true,
       variants: [
-        { sku: "CBT-S", type: "size", value: "S", stock: 15 },
-        { sku: "CBT-M", type: "size", value: "M", stock: 20 },
-        { sku: "CBT-L", type: "size", value: "L", stock: 18 },
-        { sku: "CBT-XL", type: "size", value: "XL", stock: 10 },
+        { sku: "CBT-S", variantType: "size", variantValue: "S", stockQuantity: 15 },
+        { sku: "CBT-M", variantType: "size", variantValue: "M", stockQuantity: 20 },
+        { sku: "CBT-L", variantType: "size", variantValue: "L", stockQuantity: 18 },
+        { sku: "CBT-XL", variantType: "size", variantValue: "XL", stockQuantity: 10 },
       ],
     },
     {
@@ -172,14 +148,12 @@ await db.homepageContent.upsert({
       description: "Your wardrobe essential — a crisp white t-shirt in premium combed cotton. Features a slim fit design with reinforced shoulders and a clean neckline.",
       price: 499,
       primaryImage: "",
-      categoryId: categories[0].id,
-      published: true,
-      tags: [tags[0].id, tags[3].id, tags[4].id, tags[6].id], // cotton, new-arrival, summer, unisex
+      isPublished: true,
       variants: [
-        { sku: "WET-S", type: "size", value: "S", stock: 12 },
-        { sku: "WET-M", type: "size", value: "M", stock: 25 },
-        { sku: "WET-L", type: "size", value: "L", stock: 20 },
-        { sku: "WET-XL", type: "size", value: "XL", stock: 8 },
+        { sku: "WET-S", variantType: "size", variantValue: "S", stockQuantity: 12 },
+        { sku: "WET-M", variantType: "size", variantValue: "M", stockQuantity: 25 },
+        { sku: "WET-L", variantType: "size", variantValue: "L", stockQuantity: 20 },
+        { sku: "WET-XL", variantType: "size", variantValue: "XL", stockQuantity: 8 },
       ],
     },
     {
@@ -188,14 +162,12 @@ await db.homepageContent.upsert({
       description: "Stay cozy in our premium midnight blue hoodie. Made from a cotton-polyester blend with a brushed fleece interior. Features kangaroo pocket and adjustable drawstring hood.",
       price: 1299,
       primaryImage: "",
-      categoryId: categories[1].id,
-      published: true,
-      tags: [tags[1].id, tags[2].id, tags[5].id, tags[6].id], // premium, bestseller, winter, unisex
+      isPublished: true,
       variants: [
-        { sku: "MBH-S", type: "size", value: "S", stock: 8 },
-        { sku: "MBH-M", type: "size", value: "M", stock: 15 },
-        { sku: "MBH-L", type: "size", value: "L", stock: 12 },
-        { sku: "MBH-XL", type: "size", value: "XL", stock: 5 },
+        { sku: "MBH-S", variantType: "size", variantValue: "S", stockQuantity: 8 },
+        { sku: "MBH-M", variantType: "size", variantValue: "M", stockQuantity: 15 },
+        { sku: "MBH-L", variantType: "size", variantValue: "L", stockQuantity: 12 },
+        { sku: "MBH-XL", variantType: "size", variantValue: "XL", stockQuantity: 5 },
       ],
     },
     {
@@ -204,13 +176,11 @@ await db.homepageContent.upsert({
       description: "Make a statement with our oversized olive green tee. Drop-shoulder design with a boxy fit. Perfect for a relaxed, street-style look.",
       price: 749,
       primaryImage: "",
-      categoryId: categories[0].id,
-      published: true,
-      tags: [tags[0].id, tags[3].id, tags[4].id], // cotton, new-arrival, summer
+      isPublished: true,
       variants: [
-        { sku: "OGOT-M", type: "size", value: "M", stock: 10 },
-        { sku: "OGOT-L", type: "size", value: "L", stock: 14 },
-        { sku: "OGOT-XL", type: "size", value: "XL", stock: 7 },
+        { sku: "OGOT-M", variantType: "size", variantValue: "M", stockQuantity: 10 },
+        { sku: "OGOT-L", variantType: "size", variantValue: "L", stockQuantity: 14 },
+        { sku: "OGOT-XL", variantType: "size", variantValue: "XL", stockQuantity: 7 },
       ],
     },
     {
@@ -219,13 +189,11 @@ await db.homepageContent.upsert({
       description: "Elevate your outerwear with our charcoal bomber jacket. Water-resistant shell with quilted lining. Ribbed cuffs and hem for a classic bomber silhouette.",
       price: 2499,
       primaryImage: "",
-      categoryId: categories[3].id,
-      published: true,
-      tags: [tags[1].id, tags[5].id, tags[6].id], // premium, winter, unisex
+      isPublished: true,
       variants: [
-        { sku: "CBJ-M", type: "size", value: "M", stock: 6 },
-        { sku: "CBJ-L", type: "size", value: "L", stock: 8 },
-        { sku: "CBJ-XL", type: "size", value: "XL", stock: 4 },
+        { sku: "CBJ-M", variantType: "size", variantValue: "M", stockQuantity: 6 },
+        { sku: "CBJ-L", variantType: "size", variantValue: "L", stockQuantity: 8 },
+        { sku: "CBJ-XL", variantType: "size", variantValue: "XL", stockQuantity: 4 },
       ],
     },
     {
@@ -234,14 +202,12 @@ await db.homepageContent.upsert({
       description: "A classic navy blue polo shirt. Made from premium pique cotton with a two-button placket. Perfect for smart-casual occasions.",
       price: 899,
       primaryImage: "",
-      categoryId: categories[0].id,
-      published: true,
-      tags: [tags[0].id, tags[1].id], // cotton, premium
+      isPublished: true,
       variants: [
-        { sku: "NBP-S", type: "size", value: "S", stock: 10 },
-        { sku: "NBP-M", type: "size", value: "M", stock: 18 },
-        { sku: "NBP-L", type: "size", value: "L", stock: 15 },
-        { sku: "NBP-XL", type: "size", value: "XL", stock: 8 },
+        { sku: "NBP-S", variantType: "size", variantValue: "S", stockQuantity: 10 },
+        { sku: "NBP-M", variantType: "size", variantValue: "M", stockQuantity: 18 },
+        { sku: "NBP-L", variantType: "size", variantValue: "L", stockQuantity: 15 },
+        { sku: "NBP-XL", variantType: "size", variantValue: "XL", stockQuantity: 8 },
       ],
     },
     {
@@ -250,14 +216,12 @@ await db.homepageContent.upsert({
       description: "Stay warm in style with our maroon crew neck sweatshirt. Heavyweight cotton blend with a soft fleece lining. Ribbed cuffs and hem for a comfortable fit.",
       price: 1099,
       primaryImage: "",
-      categoryId: categories[1].id,
-      published: true,
-      tags: [tags[1].id, tags[5].id, tags[6].id], // premium, winter, unisex
+      isPublished: true,
       variants: [
-        { sku: "MCNS-S", type: "size", value: "S", stock: 5 },
-        { sku: "MCNS-M", type: "size", value: "M", stock: 12 },
-        { sku: "MCNS-L", type: "size", value: "L", stock: 9 },
-        { sku: "MCNS-XL", type: "size", value: "XL", stock: 3 },
+        { sku: "MCNS-S", variantType: "size", variantValue: "S", stockQuantity: 5 },
+        { sku: "MCNS-M", variantType: "size", variantValue: "M", stockQuantity: 12 },
+        { sku: "MCNS-L", variantType: "size", variantValue: "L", stockQuantity: 9 },
+        { sku: "MCNS-XL", variantType: "size", variantValue: "XL", stockQuantity: 3 },
       ],
     },
     {
@@ -266,13 +230,11 @@ await db.homepageContent.upsert({
       description: "Complete your look with our minimalist canvas belt. Durable canvas strap with a matte black metal buckle. Adjustable length for a perfect fit.",
       price: 349,
       primaryImage: "",
-      categoryId: categories[2].id,
-      published: true,
-      tags: [tags[3].id, tags[6].id], // new-arrival, unisex
+      isPublished: true,
       variants: [
-        { sku: "MCB-BLK", type: "color", value: "Black", stock: 20 },
-        { sku: "MCB-BRN", type: "color", value: "Brown", stock: 15 },
-        { sku: "MCB-OLV", type: "color", value: "Olive", stock: 10 },
+        { sku: "MCB-BLK", variantType: "color", variantValue: "Black", colorHex: "#000000", stockQuantity: 20 },
+        { sku: "MCB-BRN", variantType: "color", variantValue: "Brown", colorHex: "#8B4513", stockQuantity: 15 },
+        { sku: "MCB-OLV", variantType: "color", variantValue: "Olive", colorHex: "#808000", stockQuantity: 10 },
       ],
     },
   ];
@@ -288,28 +250,25 @@ await db.homepageContent.upsert({
         description: pData.description,
         price: pData.price,
         primaryImage: pData.primaryImage,
-        isPublished: pData.published,
-        categoryId: pData.categoryId,
+        isPublished: pData.isPublished,
         variants: {
           create: pData.variants.map((v) => ({
             sku: v.sku,
-            variantType: v.type,
-            variantValue: v.value,
-            stockQuantity: v.stock,
-            isOutOfStock: v.stock <= 0,
+            variantType: v.variantType,
+            variantValue: v.variantValue,
+            colorHex: v.colorHex ?? null,
+            stockQuantity: v.stockQuantity ?? v.stock,
+            isOutOfStock: (v.stockQuantity ?? v.stock) <= 0,
           })),
         },
-        productTags: {
-          create: pData.tags.map((tagId) => ({ tagId })),
-        },
       },
-      include: { variants: true, productTags: true },
+      include: { variants: true },
     });
     createdProducts.push(product);
   }
   console.log(`✅ Products seeded (${createdProducts.length})`);
 
-  // 8. Update featured product IDs on homepage (first 4 products)
+  // 6. Update featured product IDs on homepage (first 4 products)
   // Uses native Json type — no JSON.stringify needed
   const featuredIds = createdProducts.slice(0, 4).map((p) => p.id);
   await db.homepageContent.update({
@@ -318,7 +277,7 @@ await db.homepageContent.upsert({
   });
   console.log(`✅ Featured products set (IDs: ${featuredIds.join(", ")})`);
 
-  // 9. Seed sample approved reviews (from "delivered" customers)
+  // 7. Seed sample approved reviews (from "delivered" customers)
   // First create a sample customer
   const reviewCustomer = await db.user.upsert({
     where: { email: "reviewer@example.com" },
@@ -350,8 +309,10 @@ await db.homepageContent.upsert({
   } else {
     // Create a delivered order for review validation
     // Uses native Json type — no JSON.stringify needed
-    const sampleOrder = await db.order.create({
-      data: {
+    const sampleOrder = await db.order.upsert({
+      where: { orderNumber: "ORD-1700000000-ABC123" },
+      update: {},
+      create: {
         orderNumber: "ORD-1700000000-ABC123",
         customerId: customerId,
         status: "delivered",

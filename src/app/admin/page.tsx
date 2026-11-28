@@ -1,13 +1,5 @@
-﻿import { Suspense } from "react";
-import AdminLayout from "./layout";
-import AdminDashboard from "./dashboard/page";
+﻿import { redirect } from "next/navigation";
 
-export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <AdminLayout>
-        <AdminDashboard />
-      </AdminLayout>
-    </Suspense>
-  );
+export default function AdminIndexPage() {
+  redirect("/admin/dashboard");
 }

@@ -22,10 +22,15 @@ interface CartDrawerProps {
 }
 
 function formatPrice(price: number): string {
-  return `₹${price.toLocaleString("en-IN")}`;
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(price);
 }
 
-const FREE_SHIPPING_THRESHOLD = 499;
+const FREE_SHIPPING_THRESHOLD = 299;
 
 export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) {
   const { items, removeItem, updateQuantity, clearCart, totalItems, cartTotal, subtotal, bundleDiscount } = useCart();
@@ -48,9 +53,10 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="sm:w-[420px] w-full flex flex-col p-0 bg-gradient-to-b from-background to-muted/5"
+        hideClose
+        className="sm:w-105 w-full flex flex-col p-0 bg-white dark:bg-background"
       >
-        <SheetHeader className="px-6 pt-6 pb-4 bg-gradient-to-r from-primary/5 to-transparent border-b">
+        <SheetHeader className="px-6 pt-6 pb-4 border-b">
           <div className="flex items-center justify-between">
             <SheetTitle className="flex items-center gap-3 text-xl font-bold">
               <div className="relative">
@@ -81,8 +87,7 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
             className="flex flex-1 flex-col items-center justify-center gap-6 px-6"
           >
             <div className="relative">
-              <div className="absolute inset-0 bg-primary/5 rounded-full blur-2xl" />
-              <ShoppingCart className="size-20 text-muted-foreground/30 relative" />
+              <ShoppingCart className="size-20 text-muted-foreground/30" />
             </div>
             <div className="text-center space-y-2">
               <p className="text-xl font-semibold text-foreground">
@@ -94,7 +99,7 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
             </div>
             <Button
               variant="default"
-              className="min-h-[48px] px-8 rounded-full shadow-lg shadow-primary/20"
+              className="min-h-12 px-8 rounded-full shadow-lg shadow-primary/20"
               onClick={handleContinueShopping}
             >
               <ShoppingBag className="size-4 mr-2" />
@@ -115,7 +120,7 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
                     className="group"
                   >
                     <div className="flex items-start gap-4 p-3 rounded-2xl hover:bg-muted/30 transition-all duration-200">
-                      <div className="relative flex-shrink-0">
+                      <div className="relative shrink-0">
                         <Image
                           src={item.imageUrl}
                           alt={item.productName}
@@ -154,7 +159,7 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
                         )}
                       </div>
 
-                      <div className="flex flex-col items-end gap-2 flex-shrink-0">
+                      <div className="flex flex-col items-end gap-2 shrink-0">
                         <div className="flex items-center gap-1 bg-muted/50 rounded-full p-1">
                           <Button
                             variant="ghost"
@@ -203,7 +208,7 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
               </AnimatePresence>
             </div>
 
-            <div className="mt-auto border-t bg-gradient-to-t from-background to-transparent px-6 pt-6 pb-8">
+            <div className="mt-auto border-t bg-background px-6 pt-6 pb-8">
               {/* Custom progress bar - no Progress import needed */}
               <div className="mb-6 space-y-2">
                 <div className="flex items-center justify-between text-sm">
@@ -215,13 +220,15 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
                       <span>Add {formatPrice(FREE_SHIPPING_THRESHOLD - subtotal)} more for free shipping</span>
                     )}
                   </span>
-                  <span className="font-medium">{Math.round(shippingProgress)}%</span>
+                  {isFreeShipping && (
+                    <span className="font-medium text-green-600">Free!</span>
+                  )}
                 </div>
                 {/* Custom progress bar */}
                 <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                  <div 
+                  <div
                     className="h-full bg-primary rounded-full transition-all duration-500 ease-out"
-                    style={{ width: `${Math.min(shippingProgress, 100)}%` }}
+                    style={{ width: `${isFreeShipping ? 100 : Math.min(shippingProgress, 100)}%` }}
                   />
                 </div>
               </div>
@@ -258,7 +265,7 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
 
               <div className="space-y-3">
                 <Button
-                  className="w-full min-h-[52px] rounded-2xl text-base font-semibold shadow-lg shadow-primary/25 hover:shadow-xl transition-all"
+                  className="w-full min-h-13 rounded-2xl text-base font-semibold shadow-lg shadow-primary/25 hover:shadow-xl transition-all"
                   onClick={handleCheckout}
                 >
                   Proceed to Checkout
@@ -268,14 +275,14 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
                 <div className="flex items-center justify-center gap-4">
                   <Button
                     variant="ghost"
-                    className="min-h-[44px] text-sm text-muted-foreground hover:text-foreground"
+                    className="min-h-11 text-sm text-muted-foreground hover:text-foreground"
                     onClick={handleContinueShopping}
                   >
                     Continue Shopping
                   </Button>
                   <Button
                     variant="ghost"
-                    className="min-h-[44px] text-sm text-muted-foreground hover:text-destructive"
+                    className="min-h-11 text-sm text-muted-foreground hover:text-destructive"
                     onClick={() => {
                       if (confirm("Are you sure you want to clear your cart?")) {
                         clearCart();

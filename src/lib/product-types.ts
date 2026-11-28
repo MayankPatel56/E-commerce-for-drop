@@ -4,12 +4,6 @@
  * client components import them without bundling React into the client.
  */
 
-export interface ProductCategory {
-  id: number;
-  name: string;
-  slug: string;
-}
-
 export interface ProductVariant {
   id: number;
   sku: string;
@@ -21,9 +15,9 @@ export interface ProductVariant {
   isOutOfStock: boolean;
 }
 
-export interface ProductTag {
-  id: number;
-  name: string;
+export interface ProductFeature {
+  icon: string;
+  label: string;
 }
 
 export interface ProductReview {
@@ -58,6 +52,8 @@ export interface Product {
   compareAtPrice: number | null;
   badgeText: string | null;
   soldLabel: string | null;
+  tagline: string | null;
+  highlightText: string | null;
   videoUrl: string | null;
   features: ProductFeature[];
   bundleOffers: ProductBundleOffer[];
@@ -65,7 +61,6 @@ export interface Product {
   galleryImages: string[];
   seoTitle: string | null;
   seoDescription: string | null;
-  category: ProductCategory | null;
   variants: ProductVariant[];
   variantTypes: Record<
     string,
@@ -78,7 +73,6 @@ export interface Product {
       isOutOfStock: boolean;
     }[]
   >;
-  tags: ProductTag[];
   reviews: ProductReview[];
   averageRating: number;
   reviewCount: number;

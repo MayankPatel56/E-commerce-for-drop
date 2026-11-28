@@ -19,11 +19,7 @@ export function useStoreNavigate() {
         break;
 
       case "shop":
-        if (data?.category) {
-          router.push(`/shop?category=${encodeURIComponent(data.category as string)}`);
-        } else {
-          router.push("/shop");
-        }
+        router.push("/shop");
         break;
 
       case "product":

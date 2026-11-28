@@ -5,17 +5,18 @@ import { fetchProduct } from "@/components/store/product-view";
 import { ProductInteractiveView } from "@/components/store/product-interactive-view";
 import { ProductDetailSkeleton } from "@/components/store/product-detail";
 import { ProductJsonLd } from "@/components/store/product-json-ld";
+import { db } from "@/lib/db";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ??
   "https://www.indicoreoriginals.me";
 
+// ISR: Revalidate every 5 minutes (300 seconds)
+export const revalidate = 300;
+
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
 }
-
-// Force dynamic rendering so build doesn't require DB connection
-export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -48,7 +49,7 @@ export async function generateMetadata({
     ? product.primaryImage.startsWith("http")
       ? product.primaryImage
       : `${SITE_URL}${product.primaryImage}`
-    : `${SITE_URL}/loko.png`;
+    : `${SITE_URL}/logo.png`;
 
   return {
     title,
@@ -75,6 +76,21 @@ export async function generateMetadata({
       images: [ogImage],
     },
   };
+}
+
+// Pre-render top products (most popular/ recently added) at build time
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  try {
+    const products = await db.product.findMany({
+      where: { isPublished: true },
+      select: { slug: true },
+      orderBy: { createdAt: "desc" },
+      take: 50, // Pre-render top 50 products
+    });
+    return products.map((p) => ({ slug: p.slug }));
+  } catch {
+    return [];
+  }
 }
 
 export default async function ProductPage({ params }: ProductPageProps) {

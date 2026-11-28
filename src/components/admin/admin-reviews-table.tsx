@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { AddReviewDialog } from "@/components/admin/add-review-dialog";
 import { useState, useEffect, useCallback, useTransition } from "react";
 import {
   Star,
@@ -37,6 +36,7 @@ import {
   TableRow,
   TableCell,
 } from "@/components/ui/table";
+import { AddReviewDialog } from "./add-review-dialog";
 
 // ---------------------------------------------------------------------------
 // Types

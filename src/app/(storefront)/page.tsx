@@ -46,7 +46,7 @@ export async function generateMetadata(): Promise<Metadata> {
     ? ogImageUrl.startsWith("http")
       ? ogImageUrl
       : `${SITE_URL}${ogImageUrl}`
-    : `${SITE_URL}/loko.png`;
+    : `${SITE_URL}/logo.png`;
 
   return {
     title,
@@ -92,14 +92,6 @@ interface SimpleFeaturedProduct {
   primaryImage: string | null;
   compareAtPrice?: number | null;
   badgeText?: string | null;
-  category: { name: string; slug: string };
-}
-
-interface SimpleCategory {
-  id: number;
-  name: string;
-  slug: string;
-  productCount: number;
 }
 
 interface SimpleWhyChooseUs {
@@ -117,7 +109,6 @@ interface SimpleFooter {
 interface SimpleHomepageData {
   heroBanner: SimpleHeroBanner;
   featuredProducts: SimpleFeaturedProduct[];
-  categories: SimpleCategory[];
   whyChooseUs: SimpleWhyChooseUs[];
   footer: SimpleFooter;
 }
@@ -132,7 +123,6 @@ async function fetchSimpleHomepageData(): Promise<SimpleHomepageData> {
       cta_link: "/shop",
     },
     featuredProducts: [],
-    categories: [],
     whyChooseUs: [],
     footer: {
       contact_text: "Get in touch",
@@ -153,40 +143,43 @@ async function fetchSimpleHomepageData(): Promise<SimpleHomepageData> {
       return fallbackData;
     }
 
-    // Fetch settings
-    const storeSettings = await db.db.setting.findMany({
-      where: { key: { in: ["store_name"] } },
-    });
-    const settingsMap: Record<string, { value: string }> = {};
-    for (const s of storeSettings) {
-      // Prisma setting model has value as JsonValue
-      const val = s.value as unknown as { value?: string } | string;
-      settingsMap[s.key] = { value: typeof val === "object" && val !== null ? (val.value ?? "") : String(val) };
-    }
-
-    const getSetting = (key: string): string => {
-      const s = settingsMap[key];
-      return s?.value ?? "";
-    };
-
-    // Format simple data - only serializable fields
-    const simpleProduct = (p: any): SimpleFeaturedProduct => ({
-      id: p.id ?? 0,
-      name: p.name ?? "",
-      slug: p.slug ?? "",
-      price: p.price ?? 0,
-      primaryImage: p.primaryImage ?? "",
-      compareAtPrice: p.compareAtPrice,
-      badgeText: p.badgeText,
-      category: p.category ?? { name: "", slug: "" },
-    });
-
     // Extract JSON data from homepageContent
     const heroBanner = homepageContent.heroBanner as JsonValue | undefined;
-    const featuredProducts = homepageContent.featuredProductIds as JsonValue | undefined;
-    const categories = homepageContent.categoriesSection as JsonValue | undefined;
+    const featuredProductIds = homepageContent.featuredProductIds as JsonValue | undefined;
     const whyChooseUs = homepageContent.whyChooseUs as JsonValue | undefined;
     const footer = homepageContent.footer as JsonValue | undefined;
+
+    // featuredProductIds is stored as an array of numeric IDs (e.g. [1, 3, 5]),
+    // NOT full product objects. Fetch the real products so each item carries its
+    // genuine database `id` — otherwise `p.id` is undefined and collapses to 0,
+    // which React keys off of (duplicate key `0`).
+    const ids = Array.isArray(featuredProductIds)
+      ? featuredProductIds
+          .map((id) => Number(id))
+          .filter((n): n is number => Number.isFinite(n))
+      : [];
+
+    const featuredProducts: SimpleFeaturedProduct[] = ids.length
+      ? await db.db.product
+          .findMany({ where: { id: { in: ids }, isPublished: true } })
+          .then((products) => {
+            const byId = new Map(products.map((p) => [p.id, p]));
+            // Preserve the order the admin saved them in (findMany does not
+            // guarantee `IN` order), and drop IDs that no longer exist.
+            return ids
+              .map((id) => byId.get(id))
+              .filter((p): p is NonNullable<typeof p> => p != null)
+              .map((p) => ({
+                id: p.id,
+                name: p.name,
+                slug: p.slug,
+                price: p.price,
+                primaryImage: p.primaryImage,
+                compareAtPrice: p.compareAtPrice,
+                badgeText: p.badgeText,
+              }));
+          })
+      : [];
 
     return {
       heroBanner: {
@@ -195,13 +188,7 @@ async function fetchSimpleHomepageData(): Promise<SimpleHomepageData> {
         cta_text: (heroBanner?.cta_text as string) ?? "Shop Now",
         cta_link: (heroBanner?.cta_link as string) ?? "/shop",
       },
-      featuredProducts: ((featuredProducts as unknown as JsonValue[]) ?? []).map(simpleProduct),
-      categories: ((categories as unknown as JsonValue[]) ?? []).map((c: JsonValue) => ({
-        id: (c.id as number) ?? 0,
-        name: (c.name as string) ?? "",
-        slug: (c.slug as string) ?? "",
-        productCount: (c.productCount as number) ?? 0,
-      })),
+      featuredProducts,
       whyChooseUs: ((whyChooseUs as unknown as JsonValue[]) ?? []).map((f: JsonValue) => ({
         icon: (f.icon as string) ?? "ShieldCheck",
         title: (f.title as string) ?? "",
@@ -221,10 +208,14 @@ async function fetchSimpleHomepageData(): Promise<SimpleHomepageData> {
 
 export default async function HomePage() {
   const data = await fetchSimpleHomepageData();
+  if (process.env.NEXT_PUBLIC_DEBUG_HOMEPAGE === "1") {
+    // eslint-disable-next-line no-console
+    console.log("[homepage] featuredProducts:", JSON.stringify(data.featuredProducts));
+  }
 
   return (
     <Suspense fallback={<ProductDetailSkeleton />}>
-      <StorefrontHomepage data={data} siteUrl={SITE_URL} />
+      <StorefrontHomepage data={data} />
     </Suspense>
   );
 }

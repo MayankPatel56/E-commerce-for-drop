@@ -2,8 +2,6 @@ import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { redirect } from "next/navigation";
-import { Table } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
 
 async function getAdminDashboard() {
   const admin = await requireAdmin();
@@ -39,7 +37,7 @@ export default async function AdminDashboardPage() {
   return (
     <div className="p-4">
       <h1 className="text-2xl font-bold mb-4">Admin Dashboard</h1>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div className="p-4 bg-white rounded border">
           <div className="text-3xl font-bold">{productsCount}</div>
           <div className="text-sm text-muted-foreground">Total Products</div>
@@ -51,32 +49,37 @@ export default async function AdminDashboardPage() {
       {recentOrders.length === 0 ? (
         <p className="text-muted-foreground">No orders found</p>
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <th>Order #</th>
-              <th>Customer</th>
-              <th>Status</th>
-              <th>Total</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recentOrders.map((order) => (
-              <tr key={order.id}>
-                <td>{order.id}</td>
-                <td>{order.customer?.name ?? "Guest"}</td>
-                <td>{order.status}</td>
-                <td>₹{order.cartTotal?.toString() ?? "0"}</td>
-                <td>
-                  <Button variant="outline" size="sm">
-                    View
-                  </Button>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/50">
+                <th className="px-4 py-2 text-left font-medium">Order #</th>
+                <th className="px-4 py-2 text-left font-medium">Customer</th>
+                <th className="px-4 py-2 text-left font-medium">Status</th>
+                <th className="px-4 py-2 text-right font-medium">Total</th>
+                <th className="px-4 py-2 text-center font-medium">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </Table>
+            </thead>
+            <tbody>
+              {recentOrders.map((order) => (
+                <tr key={order.id} className="border-b hover:bg-muted/50">
+                  <td className="px-4 py-2 font-mono">{order.id}</td>
+                  <td className="px-4 py-2">{order.customer?.name ?? "Guest"}</td>
+                  <td className="px-4 py-2">{order.status}</td>
+                  <td className="px-4 py-2 text-right">₹{order.cartTotal?.toString() ?? "0"}</td>
+                  <td className="px-4 py-2 text-center">
+                    <a
+                      href={`/admin/orders/${order.id}`}
+                      className="inline-flex items-center justify-center rounded-md px-3 py-1 text-sm font-medium hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    >
+                      View
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

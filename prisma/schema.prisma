@@ -44,27 +44,6 @@ model Customer {
   @@index([role], map: "idx_customers_role")
 }
 
-/// Categories table
-/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
-model Category {
-  id        Int       @id @default(autoincrement())
-  name      String    @unique
-  slug      String    @unique
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  products  Product[]
-}
-
-/// Tags table
-/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
-model Tag {
-  id          Int          @id @default(autoincrement())
-  name        String       @unique
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  productTags ProductTag[]
-}
-
 /// Products table - UPDATED with new fields
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Product {
@@ -75,7 +54,9 @@ model Product {
   price          Float
   compareAtPrice Float?            // 🔥 NEW: Original price for discount display
   badgeText      String?           // 🔥 NEW: Promo badge (e.g., "Sale", "New")
-  soldLabel      String?           // 🔥 NEW: Custom sold-out label
+  soldLabel       String?           // 🔥 NEW: Custom sold-out label
+  tagline         String?           // 🔥 NEW: Short tagline under product name
+  highlightText   String?           // 🔥 NEW: Short highlight text (e.g., "Chhota aur lightweight")
   videoUrl       String?           // 🔥 NEW: Product video URL
   features       Json?             // 🔥 NEW: Product features (JSON array)
   bundleOffers   Json?             // 🔥 NEW: Product bundleOffers (JSON array)
@@ -84,17 +65,14 @@ model Product {
   seoTitle       String?
   seoDescription String?
   isPublished    Boolean          @default(false)
-  categoryId     Int
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   deletedAt      DateTime?        @db.Timestamp(6)
-  category       Category         @relation(fields: [categoryId], references: [id])
-  productTags    ProductTag[]
   variants       ProductVariant[]
   reviews        Review[]
   wishlist       Wishlist[]
 
-  @@index([categoryId], map: "idx_products_category_id")
+  @@index([slug], map: "idx_products_slug")
   @@index([price], map: "idx_products_price")
 }
 
@@ -117,18 +95,6 @@ model ProductVariant {
   @@unique([productId, variantType, variantValue], map: "unique_product_variant")
   @@index([productId], map: "idx_product_variants_product_id")
   @@index([stockQuantity], map: "idx_product_variants_stock")
-}
-
-/// Product Tags junction table
-/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
-model ProductTag {
-  productId Int
-  tagId     Int
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
-
-  @@id([productId, tagId])
-  @@index([tagId])
 }
 
 /// Orders table
@@ -230,7 +196,6 @@ model HomepageContent {
   id                 Int      @id @default(1)
   heroBanner         Json?
   featuredProductIds Json?
-  categoriesSection  Json?
   whyChooseUs        Json?
   /// JSON config: {"max_reviews_to_show": N}
   customerReviews    Json

@@ -3,30 +3,17 @@
 import { useRouter } from "next/navigation";
 import { ProductListing } from "./product-listing";
 
-interface Category {
-  id: number;
-  name: string;
-  slug: string;
-  productCount: number;
-}
-
-interface Tag {
-  id: number;
-  name: string;
-  productCount: number;
-}
-
 interface Product {
   id: number;
   name: string;
   slug: string;
   price: number;
+  compareAtPrice?: number | null;
+  badgeText?: string | null;
   primaryImage: string | null;
-  category: { name: string; slug: string } | null;
   inStock: boolean;
   reviewCount: number;
   averageRating: number;
-  tags: { id: number; name: string }[];
 }
 
 interface Pagination {
@@ -39,14 +26,12 @@ interface Pagination {
 interface ShopClientProps {
   initialData: {
     products: Product[];
-    categories: Category[];
-    tags: Tag[];
     pagination: Pagination;
   };
   initialCategory?: string;
 }
 
-export function ShopClient({ initialData, initialCategory }: ShopClientProps) {
+export function ShopClient({ initialData }: ShopClientProps) {
   const router = useRouter();
 
   const handleNavigate = (view: string, data?: Record<string, unknown>) => {
@@ -54,22 +39,14 @@ export function ShopClient({ initialData, initialCategory }: ShopClientProps) {
       router.push(`/shop/products/${data.slug}`);
       return;
     }
-    if (view === "shop") {
-      const cat = data?.category as string | undefined;
-      router.push(cat ? `/shop?category=${cat}` : "/shop");
-      return;
-    }
-    if (view === "home") {
-      router.push("/");
-      return;
-    }
+    if (view === "shop") { router.push("/shop"); return; }
+    if (view === "home") { router.push("/"); return; }
     router.push(`/${view}`);
   };
 
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="container mx-auto px-4 py-8 max-w-7xl">
       <ProductListing
-        initialCategory={initialCategory}
         initialData={initialData}
         onNavigate={handleNavigate}
       />
