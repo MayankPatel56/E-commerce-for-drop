@@ -25,6 +25,7 @@ import {
 
 import { useStoreNavigate } from "@/hooks/useStoreNavigate";
 import { useCart } from "@/context/cart-context";
+import { getQuickAddState, toCartItem, type QuickAddState } from "@/lib/quick-add";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface SimpleHeroBanner {
@@ -34,14 +35,17 @@ interface SimpleHeroBanner {
   cta_link: string;
 }
 
+import { SimpleVariant } from "@/lib/simple-shop-data";
+
 interface SimpleFeaturedProduct {
   id: number;
   name: string;
   slug: string;
   price: number;
   primaryImage: string | null;
-  compareAtPrice?: number | null;
-  badgeText?: string | null;
+  compareAtPrice: number | null;
+  badgeText: string | null;
+  variants: SimpleVariant[];
 }
 
 interface SimpleWhyChooseUs {
@@ -102,40 +106,30 @@ function ProductCard({
       )
     : 0;
 
-  // Simulate getting default variant info (since we don't have full variant data on homepage)
-  // Use productId as fallback variantId since we only have product-level data
-  const defaultVariantId = product.id;
+  const state = getQuickAddState(product);
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    addItem({
-      variantId: defaultVariantId,
-      productId: product.id,
-      productName: product.name,
-      variantDescription: "Default",
-      price: product.price,
-      quantity: 1,
-      imageUrl: product.primaryImage || "",
-      stockAvailable: 99,
-    });
+    if (state.kind !== "single") return;
+    const payload = toCartItem(product, state);
+    addItem(payload);
     toast.success("Added to cart");
   };
 
   const handleBuyNow = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    addItem({
-      variantId: defaultVariantId,
-      productId: product.id,
-      productName: product.name,
-      variantDescription: "Default",
-      price: product.price,
-      quantity: 1,
-      imageUrl: product.primaryImage || "",
-      stockAvailable: 99,
-    });
+    if (state.kind !== "single") return;
+    const payload = toCartItem(product, state);
+    addItem(payload);
     navigate("checkout");
+  };
+
+  const handleAddToCartChoose = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    navigate("product", { slug: product.slug });
   };
 
   return (
@@ -168,7 +162,7 @@ function ProductCard({
           )}
 
           {product.badgeText && (
-            <Badge className="absolute top-3 left-3 bg-gradient-to-r from-orange-500 to-orange-400 text-white border-0 shadow-lg">
+            <Badge className="absolute top-3 left-3 bg-linear-to-r from-orange-500 to-orange-400 text-white border-0 shadow-lg">
               {product.badgeText}
             </Badge>
           )}
@@ -196,20 +190,67 @@ function ProductCard({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 mt-auto pt-2">
-            <Button
-              variant="outline"
-              className="flex-1 text-xs h-9 rounded-lg border-neutral-200 hover:bg-neutral-50"
-              onClick={handleAddToCart}
-            >
-              Add to Cart
-            </Button>
-            <Button
-              className="flex-1 text-xs h-9 rounded-lg bg-orange-500 hover:bg-orange-600 text-white"
-              onClick={handleBuyNow}
-            >
-              Buy Now
-            </Button>
+          <div className="flex flex-col sm:flex-row gap-2 mt-auto pt-2">
+            {state.kind === "single" && (
+              <>
+                <Button
+                  variant="outline"
+                  className="flex-1 text-xs h-9 rounded-lg border-neutral-200 hover:bg-neutral-50"
+                  onClick={handleAddToCart}
+                >
+                  Add to Cart
+                </Button>
+                <Button
+                  className="flex-1 text-xs h-9 rounded-lg bg-orange-500 hover:bg-orange-600 text-white"
+                  onClick={handleBuyNow}
+                >
+                  Buy Now
+                </Button>
+              </>
+            )}
+            {state.kind === "choose" && (
+              <Button
+                variant="outline"
+                className="flex-1 text-xs h-9 rounded-lg border-neutral-200 hover:bg-neutral-50"
+                onClick={handleAddToCartChoose}
+              >
+                Select Options
+              </Button>
+            )}
+            {state.kind === "soldout" && (
+              <>
+                <Button
+                  variant="outline"
+                  disabled
+                  className="flex-1 text-xs h-9 rounded-lg border-neutral-200"
+                >
+                  Out of Stock
+                </Button>
+                <Button
+                  disabled
+                  className="flex-1 text-xs h-9 rounded-lg bg-neutral-300 text-neutral-500"
+                >
+                  Out of Stock
+                </Button>
+              </>
+            )}
+            {state.kind === "unavailable" && (
+              <>
+                <Button
+                  variant="outline"
+                  disabled
+                  className="flex-1 text-xs h-9 rounded-lg border-neutral-200"
+                >
+                  Unavailable
+                </Button>
+                <Button
+                  disabled
+                  className="flex-1 text-xs h-9 rounded-lg bg-neutral-300 text-neutral-500"
+                >
+                  Unavailable
+                </Button>
+              </>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -278,7 +319,7 @@ export default function StorefrontHomepage({ data }: StorefrontHomepageProps) {
                   <Button
                     asChild
                     size="lg"
-                    className="min-h-12 xs:min-h-14 gap-2 bg-gradient-to-r from-orange-500 to-orange-400 px-6 xs:px-8 text-sm xs:text-base font-semibold text-black shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 transition-all rounded-lg xs:rounded-xl"
+                    className="min-h-12 xs:min-h-14 gap-2 bg-linear-to-r from-orange-500 to-orange-400 px-6 xs:px-8 text-sm xs:text-base font-semibold text-black shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 transition-all rounded-lg xs:rounded-xl"
                   >
                     <a href={heroBanner.cta_link || "/shop"}>
                       {heroBanner.cta_text}
@@ -295,7 +336,7 @@ export default function StorefrontHomepage({ data }: StorefrontHomepageProps) {
                   asChild
                   size="lg"
                   variant="outline"
-                  className="min-h-[48px] border-white/30 bg-transparent px-8 text-base font-semibold text-white hover:bg-white/10 hover:border-white/50 transition-all"
+                  className="min-h-12 border-white/30 bg-transparent px-8 text-base font-semibold text-white hover:bg-white/10 hover:border-white/50 transition-all"
                 >
                   <a href="/shop">Explore Products</a>
                 </Button>
@@ -311,7 +352,7 @@ export default function StorefrontHomepage({ data }: StorefrontHomepageProps) {
           <div className="mb-8 flex items-center justify-between md:mb-10">
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="h-[3px] w-6 bg-gradient-to-r from-orange-500 to-orange-400 rounded-full" />
+                <span className="h-0.75 w-6 bg-linear-to-r from-orange-500 to-orange-400 rounded-full" />
                 <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
                   Best Sellers
                 </span>
@@ -379,7 +420,7 @@ export default function StorefrontHomepage({ data }: StorefrontHomepageProps) {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mb-8 text-center md:mb-10">
               <div className="flex items-center justify-center gap-2 mb-1">
-                <span className="h-[3px] w-6 bg-gradient-to-r from-orange-500 to-orange-400 rounded-full" />
+                <span className="h-0.75 w-6 bg-linear-to-r from-orange-500 to-orange-400 rounded-full" />
                 <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
                   Why Us
                 </span>

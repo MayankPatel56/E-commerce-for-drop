@@ -114,7 +114,7 @@ export function OrderConfirmation({
             {/* Action buttons */}
             <div className="flex w-full flex-col gap-3">
               <Button
-                className="min-h-[44px] w-full"
+                className="min-h-11 w-full"
                 onClick={() => onNavigate("shop")}
               >
                 <ShoppingBag className="size-4" />
@@ -123,7 +123,7 @@ export function OrderConfirmation({
 
               <Button
                 variant="outline"
-                className="min-h-[44px] w-full"
+                className="min-h-11 w-full"
                 onClick={() => onNavigate("track-order")}
               >
                 Track Your Order

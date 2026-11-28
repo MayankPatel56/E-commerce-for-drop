@@ -1,7 +1,17 @@
 import { db } from "@/lib/db";
 
+// Minimal variant type for shop cards — plain serializable data
+export interface SimpleVariant {
+  id: number;
+  variantType: string;
+  variantValue: string;
+  price: number | null;
+  stockQuantity: number;
+  isOutOfStock: boolean;
+}
+
 // Minimal interfaces for initial fetch
-interface SimpleProduct {
+export interface SimpleProduct {
   id: number;
   name: string;
   slug: string;
@@ -9,6 +19,7 @@ interface SimpleProduct {
   compareAtPrice: number | null;
   badgeText: string | null;
   primaryImage: string | null;
+  variants: SimpleVariant[];
 }
 
 /**
@@ -19,6 +30,18 @@ export async function fetchShopProducts(): Promise<SimpleProduct[]> {
     where: { isPublished: true },
     orderBy: { createdAt: "desc" },
     take: 40,
+    include: {
+      variants: {
+        select: {
+          id: true,
+          variantType: true,
+          variantValue: true,
+          price: true,
+          stockQuantity: true,
+          isOutOfStock: true,
+        },
+      },
+    },
   });
 
   return products.map(p => ({
@@ -29,5 +52,13 @@ export async function fetchShopProducts(): Promise<SimpleProduct[]> {
     compareAtPrice: p.compareAtPrice,
     badgeText: p.badgeText,
     primaryImage: p.primaryImage,
+    variants: p.variants.map(v => ({
+      id: v.id,
+      variantType: v.variantType,
+      variantValue: v.variantValue,
+      price: v.price,
+      stockQuantity: v.stockQuantity,
+      isOutOfStock: v.isOutOfStock,
+    })),
   }));
 }

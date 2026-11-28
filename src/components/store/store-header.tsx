@@ -111,7 +111,7 @@ function MobileNav({
   };
 
   return (
-    <div className="flex flex-col h-full bg-gradient-to-b from-black to-neutral-900 text-white">
+    <div className="flex flex-col h-full bg-linear-to-b from-black to-neutral-900 text-white">
       <SheetHeader className="border-b border-white/10 px-4 py-3 sm:px-6 sm:py-4">
         <div className="flex items-center justify-between">
           <SheetTitle className="flex items-center text-white">
@@ -126,7 +126,7 @@ function MobileNav({
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-[44px] min-w-[44px] p-2 text-white/60 hover:text-white hover:bg-white/10 rounded-full"
+            className="min-h-11 min-w-11 p-2 text-white/60 hover:text-white hover:bg-white/10 rounded-full"
             onClick={onClose}
           >
             <X className="h-5 w-5" />
@@ -141,7 +141,7 @@ function MobileNav({
               <button
                 type="button"
                 onClick={() => handleNav(link.id)}
-                className="flex items-center gap-3 w-full rounded-lg sm:rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-sm font-medium transition-colors duration-200 min-h-[44px] sm:min-h-12 text-left text-white/80 hover:bg-white/10 hover:text-orange-400 group active:bg-white/20"
+                className="flex items-center gap-3 w-full rounded-lg sm:rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-sm font-medium transition-colors duration-200 min-h-11 sm:min-h-12 text-left text-white/80 hover:bg-white/10 hover:text-orange-400 group active:bg-white/20"
               >
                 <span>{link.label}</span>
                 <ArrowRight className="h-3.5 sm:h-4 w-3.5 sm:w-4 ml-auto opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
@@ -153,7 +153,7 @@ function MobileNav({
         <div className="mt-6 border-t border-white/10 pt-6 space-y-2">
           <Button
             variant="ghost"
-            className="w-full justify-start gap-3 min-h-[44px] sm:min-h-12 text-white/80 hover:bg-white/10 hover:text-orange-400 rounded-lg sm:rounded-xl"
+            className="w-full justify-start gap-3 min-h-11 sm:min-h-12 text-white/80 hover:bg-white/10 hover:text-orange-400 rounded-lg sm:rounded-xl"
             onClick={() => handleNav("search")}
           >
             <Search className="h-4 w-4" />
@@ -162,7 +162,7 @@ function MobileNav({
 
           <Button
             variant="ghost"
-            className="w-full justify-start gap-3 min-h-[44px] sm:min-h-12 text-white/80 hover:bg-white/10 hover:text-orange-400 rounded-lg sm:rounded-xl"
+            className="w-full justify-start gap-3 min-h-11 sm:min-h-12 text-white/80 hover:bg-white/10 hover:text-orange-400 rounded-lg sm:rounded-xl"
             onClick={handleCart}
           >
             <ShoppingCart className="h-4 w-4" />
@@ -177,7 +177,7 @@ function MobileNav({
           {isAuthenticated ? (
             <div className="space-y-1">
               <div className="flex items-center gap-3 px-3 sm:px-4 py-2.5 sm:py-3 bg-white/5 rounded-lg sm:rounded-xl">
-                <div className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-orange-400 text-white font-semibold text-sm shrink-0">
+                <div className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-linear-to-r from-orange-500 to-orange-400 text-white font-semibold text-sm shrink-0">
                   {userName?.charAt(0).toUpperCase() || "U"}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -192,7 +192,7 @@ function MobileNav({
                 <button
                   type="button"
                   onClick={() => handleNav("admin")}
-                  className="flex items-center gap-3 w-full rounded-lg sm:rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-sm font-medium transition-colors duration-200 min-h-[44px] sm:min-h-12 text-left bg-orange-500/10 text-orange-400 hover:bg-orange-500/20"
+                  className="flex items-center gap-3 w-full rounded-lg sm:rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-sm font-medium transition-colors duration-200 min-h-11 sm:min-h-12 text-left bg-orange-500/10 text-orange-400 hover:bg-orange-500/20"
                 >
                   <ShieldCheck className="h-4 w-4 shrink-0" />
                   <span>Admin Panel</span>
@@ -207,7 +207,7 @@ function MobileNav({
                     key={link.id}
                     type="button"
                     onClick={() => handleNav(link.id)}
-                    className="flex items-center gap-3 w-full rounded-lg sm:rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-sm font-medium transition-colors duration-200 min-h-[44px] sm:min-h-12 text-left text-white/70 hover:bg-white/10 hover:text-orange-400"
+                    className="flex items-center gap-3 w-full rounded-lg sm:rounded-xl px-3 sm:px-4 py-2.5 sm:py-3 text-sm font-medium transition-colors duration-200 min-h-11 sm:min-h-12 text-left text-white/70 hover:bg-white/10 hover:text-orange-400"
                   >
                     <Icon className="h-4 w-4 shrink-0" />
                     <span>{link.label}</span>
@@ -217,7 +217,7 @@ function MobileNav({
 
               <Button
                 variant="ghost"
-                className="w-full justify-start gap-3 min-h-[44px] sm:min-h-12 text-white/60 hover:text-red-400 hover:bg-red-500/10 rounded-lg sm:rounded-xl mt-2"
+                className="w-full justify-start gap-3 min-h-11 sm:min-h-12 text-white/60 hover:text-red-400 hover:bg-red-500/10 rounded-lg sm:rounded-xl mt-2"
                 onClick={handleLogout}
               >
                 <LogOut className="h-4 w-4" />
@@ -227,7 +227,7 @@ function MobileNav({
           ) : (
             <Button
               variant="default"
-              className="w-full justify-center gap-2 min-h-[44px] sm:min-h-12 rounded-lg sm:rounded-xl bg-gradient-to-r from-orange-500 to-orange-400 hover:from-orange-600 hover:to-orange-500 text-white shadow-lg shadow-orange-500/20"
+              className="w-full justify-center gap-2 min-h-11 sm:min-h-12 rounded-lg sm:rounded-xl bg-linear-to-r from-orange-500 to-orange-400 hover:from-orange-600 hover:to-orange-500 text-white shadow-lg shadow-orange-500/20"
               onClick={handleLogin}
             >
               <LogIn className="h-4 w-4" />
@@ -280,7 +280,7 @@ export function StoreHeader({
       }`}
     >
       {/* Top announcement bar - animated marquee, visible on all devices */}
-      <div className="bg-gradient-to-r from-orange-500/10 via-orange-500/5 to-transparent border-b border-white/5 overflow-hidden">
+      <div className="bg-linear-to-r from-orange-500/10 via-orange-500/5 to-transparent border-b border-white/5 overflow-hidden">
         <div className="relative flex items-center py-1.5 sm:py-2">
           <div className="flex w-max animate-marquee items-center gap-6 sm:gap-10 whitespace-nowrap">
             {/* First copy */}
@@ -347,13 +347,13 @@ export function StoreHeader({
       <Button
         variant="ghost"
         size="sm"
-        className="relative min-h-[40px] min-w-[40px] p-2 text-white/70 hover:text-orange-400 hover:bg-white/5 rounded-full transition-colors duration-200"
+        className="relative min-h-10 min-w-10 p-2 text-white/70 hover:text-orange-400 hover:bg-white/5 rounded-full transition-colors duration-200"
         onClick={onOpenCart}
         aria-label={`Cart with ${cartCount} item${cartCount !== 1 ? "s" : ""}`}
       >
         <ShoppingCart className="h-5 w-5" />
         {cartCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-orange-400 px-1 text-[8px] font-bold text-white shadow-lg shadow-orange-500/30">
+          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-linear-to-r from-orange-500 to-orange-400 px-1 text-[8px] font-bold text-white shadow-lg shadow-orange-500/30">
             {cartCount > 99 ? "99+" : cartCount}
           </span>
         )}
@@ -385,7 +385,7 @@ export function StoreHeader({
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-[40px] min-w-[40px] p-2 text-white/70 hover:text-orange-400 hover:bg-white/5 rounded-full transition-colors duration-200"
+            className="min-h-10 min-w-10 p-2 text-white/70 hover:text-orange-400 hover:bg-white/5 rounded-full transition-colors duration-200"
             aria-label="Open navigation menu"
           >
             <Menu className="h-5 w-5" />
@@ -484,7 +484,7 @@ export function StoreHeader({
                 size="sm"
                 className="min-h-11 gap-2 px-3 text-white/70 hover:text-orange-400 hover:bg-white/5 rounded-full transition-colors duration-200"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-orange-400 text-white font-semibold text-xs">
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-linear-to-r from-orange-500 to-orange-400 text-white font-semibold text-xs">
                   {userName?.charAt(0).toUpperCase() || "U"}
                 </div>
                 <span className="max-w-20 truncate text-sm font-medium">{userName}</span>
@@ -540,7 +540,7 @@ export function StoreHeader({
       >
         <ShoppingCart className="h-5 w-5" />
         {cartCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-orange-400 px-1 text-[10px] font-bold text-white shadow-lg shadow-orange-500/30">
+          <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-linear-to-r from-orange-500 to-orange-400 px-1 text-[10px] font-bold text-white shadow-lg shadow-orange-500/30">
             {cartCount > 99 ? "99+" : cartCount}
           </span>
         )}

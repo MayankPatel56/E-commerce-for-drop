@@ -57,7 +57,7 @@ export function StoreFooter({ footer }: StoreFooterProps) {
   ].filter((link) => link.url);
 
   return (
-    <footer className="relative border-t border-white/5 bg-gradient-to-b from-black via-black to-neutral-900 text-white/70 overflow-hidden">
+    <footer className="relative border-t border-white/5 bg-linear-to-b from-black via-black to-neutral-900 text-white/70 overflow-hidden">
       {/* Background decoration */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-24 -right-24 h-64 w-64 rounded-full bg-orange-500/5 blur-3xl" />

@@ -427,7 +427,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
             </div>
             <Button
               variant="default"
-              className="min-h-[48px] px-8 rounded-full shadow-lg shadow-primary/20"
+              className="min-h-12 px-8 rounded-full shadow-lg shadow-primary/20"
               onClick={() => onNavigate("home")}
             >
               <ArrowLeft className="size-4 mr-2" />
@@ -449,7 +449,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
     >
       <Button
         variant="ghost"
-        className="mb-6 min-h-[44px] gap-2 px-2 text-muted-foreground hover:text-foreground -ml-2 group"
+        className="mb-6 min-h-11 gap-2 px-2 text-muted-foreground hover:text-foreground -ml-2 group"
         onClick={() => onNavigate("home")}
       >
         <ArrowLeft className="size-4 group-hover:-translate-x-1 transition-transform" />
@@ -472,9 +472,9 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-6 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-950/40 dark:to-emerald-950/40 border border-green-200 dark:border-green-800 rounded-xl p-4 flex items-center gap-3"
+          className="mb-6 bg-linear-to-r from-green-50 to-emerald-50 dark:from-green-950/40 dark:to-emerald-950/40 border border-green-200 dark:border-green-800 rounded-xl p-4 flex items-center gap-3"
         >
-          <div className="flex-shrink-0 text-2xl">💚</div>
+          <div className="shrink-0 text-2xl">💚</div>
           <div>
             <p className="font-semibold text-green-900 dark:text-green-100">
               You're saving {formatPrice(bundleDiscount)} with bundle discounts!
@@ -486,11 +486,11 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
         </motion.div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.2fr] gap-4 sm:gap-6 lg:gap-8 lg:gap-10 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.2fr] gap-4 sm:gap-6 lg:gap-10 items-start">
         {/* ── Left Column: Order Summary ── */}
         <div className="lg:sticky lg:top-6">
           <Card className="border-2 shadow-sm">
-            <CardHeader className="bg-gradient-to-r from-primary/5 to-transparent">
+            <CardHeader className="bg-linear-to-r from-primary/5 to-transparent">
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Package className="size-5 text-primary" />
                 Order Summary
@@ -509,7 +509,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
             </CardHeader>
 
             <CardContent className="space-y-0 pt-4">
-              <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2">
+              <div className="space-y-3 max-h-100 overflow-y-auto pr-2">
                 {items.map((item, index) => (
                   <React.Fragment key={item.variantId}>
                     <motion.div
@@ -614,7 +614,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
           transition={{ delay: 0.1 }}
         >
           <Card className="border-2 shadow-sm">
-            <CardHeader className="bg-gradient-to-r from-primary/5 to-transparent">
+            <CardHeader className="bg-linear-to-r from-primary/5 to-transparent">
               <CardTitle className="flex items-center gap-2 text-lg">
                 <MapPin className="size-5 text-primary" />
                 Delivery Details
@@ -687,7 +687,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                       onBlur={() => handleBlur("name")}
                       onFocus={() => handleFocus("name")}
                       aria-invalid={touched.name && !!fieldErrors.name}
-                      className={`min-h-[48px] rounded-xl transition-all ${
+                      className={`min-h-12 rounded-xl transition-all ${
                         touched.name && !fieldErrors.name && formData.name
                           ? "border-green-500 focus:border-green-500"
                           : ""
@@ -728,7 +728,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                       onBlur={() => handleBlur("phone")}
                       onFocus={() => handleFocus("phone")}
                       aria-invalid={touched.phone && !!fieldErrors.phone}
-                      className={`min-h-[48px] rounded-xl transition-all ${
+                      className={`min-h-12 rounded-xl transition-all ${
                         touched.phone && !fieldErrors.phone && formData.phone
                           ? "border-green-500 focus:border-green-500"
                           : ""
@@ -767,7 +767,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                       onBlur={() => handleBlur("street")}
                       onFocus={() => handleFocus("street")}
                       aria-invalid={touched.street && !!fieldErrors.street}
-                      className={`min-h-[48px] rounded-xl transition-all ${
+                      className={`min-h-12 rounded-xl transition-all ${
                         touched.street && !fieldErrors.street && formData.street
                           ? "border-green-500 focus:border-green-500"
                           : ""
@@ -800,7 +800,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                         onBlur={() => handleBlur("city")}
                         onFocus={() => handleFocus("city")}
                         aria-invalid={touched.city && !!fieldErrors.city}
-                        className={`min-h-[48px] rounded-xl transition-all ${
+                        className={`min-h-12 rounded-xl transition-all ${
                           touched.city && !fieldErrors.city && formData.city
                             ? "border-green-500 focus:border-green-500"
                             : ""
@@ -832,7 +832,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                         onBlur={() => handleBlur("state")}
                         onFocus={() => handleFocus("state")}
                         aria-invalid={touched.state && !!fieldErrors.state}
-                        className={`min-h-[48px] rounded-xl transition-all ${
+                        className={`min-h-12 rounded-xl transition-all ${
                           touched.state && !fieldErrors.state && formData.state
                             ? "border-green-500 focus:border-green-500"
                             : ""
@@ -868,7 +868,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                       onBlur={() => handleBlur("pincode")}
                       onFocus={() => handleFocus("pincode")}
                       aria-invalid={touched.pincode && !!fieldErrors.pincode}
-                      className={`min-h-[48px] rounded-xl transition-all ${
+                      className={`min-h-12 rounded-xl transition-all ${
                         touched.pincode && !fieldErrors.pincode && formData.pincode
                           ? "border-green-500 focus:border-green-500"
                           : ""
@@ -907,7 +907,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                       onBlur={() => handleBlur("email")}
                       onFocus={() => handleFocus("email")}
                       aria-invalid={touched.email && !!fieldErrors.email}
-                      className={`min-h-[48px] rounded-xl transition-all ${
+                      className={`min-h-12 rounded-xl transition-all ${
                         touched.email && !fieldErrors.email && formData.email
                           ? "border-green-500 focus:border-green-500"
                           : ""
@@ -954,7 +954,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                     <Button
                       type="submit"
                       disabled={!canSubmit}
-                      className="w-full min-h-[52px] sm:min-h-[56px] text-base sm:text-lg font-semibold rounded-2xl shadow-lg shadow-primary/25 hover:shadow-xl transition-all"
+                      className="w-full min-h-13 sm:min-h-14 text-base sm:text-lg font-semibold rounded-2xl shadow-lg shadow-primary/25 hover:shadow-xl transition-all"
                       size="lg"
                     >
                       {submitting ? (

@@ -84,14 +84,17 @@ interface SimpleHeroBanner {
   cta_link: string;
 }
 
+import { SimpleVariant } from "@/lib/simple-shop-data";
+
 interface SimpleFeaturedProduct {
   id: number;
   name: string;
   slug: string;
   price: number;
   primaryImage: string | null;
-  compareAtPrice?: number | null;
-  badgeText?: string | null;
+  compareAtPrice: number | null;
+  badgeText: string | null;
+  variants: SimpleVariant[];
 }
 
 interface SimpleWhyChooseUs {
@@ -161,7 +164,21 @@ async function fetchSimpleHomepageData(): Promise<SimpleHomepageData> {
 
     const featuredProducts: SimpleFeaturedProduct[] = ids.length
       ? await db.db.product
-          .findMany({ where: { id: { in: ids }, isPublished: true } })
+          .findMany({
+            where: { id: { in: ids }, isPublished: true },
+            include: {
+              variants: {
+                select: {
+                  id: true,
+                  variantType: true,
+                  variantValue: true,
+                  price: true,
+                  stockQuantity: true,
+                  isOutOfStock: true,
+                },
+              },
+            },
+          })
           .then((products) => {
             const byId = new Map(products.map((p) => [p.id, p]));
             // Preserve the order the admin saved them in (findMany does not
@@ -175,8 +192,16 @@ async function fetchSimpleHomepageData(): Promise<SimpleHomepageData> {
                 slug: p.slug,
                 price: p.price,
                 primaryImage: p.primaryImage,
-                compareAtPrice: p.compareAtPrice,
-                badgeText: p.badgeText,
+                compareAtPrice: p.compareAtPrice ?? null,
+                badgeText: p.badgeText ?? null,
+                variants: p.variants.map((v) => ({
+                  id: v.id,
+                  variantType: v.variantType,
+                  variantValue: v.variantValue,
+                  price: v.price,
+                  stockQuantity: v.stockQuantity,
+                  isOutOfStock: v.isOutOfStock,
+                })),
               }));
           })
       : [];

@@ -278,11 +278,11 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
         className="w-full"
       >
         <TabsList className="mx-auto grid w-full grid-cols-2">
-          <TabsTrigger value="track" className="min-h-[44px] gap-1.5">
+          <TabsTrigger value="track" className="min-h-11 gap-1.5">
             <Search className="size-4" />
             Track Order
           </TabsTrigger>
-          <TabsTrigger value="history" className="min-h-[44px] gap-1.5">
+          <TabsTrigger value="history" className="min-h-11 gap-1.5">
             <FileText className="size-4" />
             Order History
           </TabsTrigger>
@@ -316,7 +316,7 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
                     }}
                     onKeyDown={handleTrackKeyDown}
                     aria-invalid={!!trackErrors.orderNumber}
-                    className="min-h-[44px]"
+                    className="min-h-11"
                   />
                   {trackErrors.orderNumber && (
                     <p className="text-xs text-destructive">
@@ -345,7 +345,7 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
                     }}
                     onKeyDown={handleTrackKeyDown}
                     aria-invalid={!!trackErrors.email}
-                    className="min-h-[44px]"
+                    className="min-h-11"
                   />
                   {trackErrors.email && (
                     <p className="text-xs text-destructive">
@@ -357,7 +357,7 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
 
               {/* Submit */}
               <Button
-                className="min-h-[44px] w-full"
+                className="min-h-11 w-full"
                 onClick={handleTrack}
                 disabled={trackLoading}
               >
@@ -513,7 +513,7 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
                   value={historyEmail}
                   onChange={(e) => setHistoryEmail(e.target.value)}
                   onKeyDown={handleHistoryKeyDown}
-                  className="min-h-[44px]"
+                  className="min-h-11"
                 />
                 {historyError && (
                   <p className="text-xs text-destructive">{historyError}</p>
@@ -522,7 +522,7 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
 
               {/* Search */}
               <Button
-                className="min-h-[44px] w-full"
+                className="min-h-11 w-full"
                 onClick={handleHistorySearch}
                 disabled={historyLoading}
               >

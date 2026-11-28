@@ -458,7 +458,7 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
           </h1>
 
           {(product.tagline || product.soldLabel) && (
-            <p className="text-xs sm:text-sm text-green-600 font-medium">
+          <p className="text-sm sm:text-base font-medium leading-snug text-green-600 wrap-break-word">
               {product.tagline || product.soldLabel}
             </p>
           )}
@@ -481,19 +481,21 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
           </div>
 
           {product.highlightText && (
-            <div className="flex items-center gap-2 pt-2">
-              <Zap className="size-5 text-primary shrink-0" />
-              <span className="text-sm text-muted-foreground">{product.highlightText}</span>
-              {product.reviewCount > 0 && (
-                <span className="text-xs text-muted-foreground">
-                  ({product.reviewCount} Reviews)
+            <div className="flex items-start gap-2 rounded-lg bg-muted/40 px-3 py-2.5">
+             <Zap className="mt-0.5 size-4 shrink-0 text-primary" />
+              <p className="min-w-0 flex-1 text-sm leading-snug text-foreground/80 wrap-break-word">
+                {product.highlightText}
+                {product.reviewCount > 0 && (
+               <span className="ml-1.5 whitespace-nowrap text-xs text-muted-foreground">
+                 ({product.reviewCount} {product.reviewCount === 1 ? "Review" : "Reviews"})
                 </span>
-              )}
+               )}
+              </p>
             </div>
           )}
 
           {product.description && (
-            <p className="text-muted-foreground whitespace-pre-line text-sm leading-relaxed">
+             <p className="whitespace-pre-line wrap-break-word text-sm sm:text-base leading-relaxed text-muted-foreground">
               {product.description}
             </p>
           )}

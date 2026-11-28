@@ -7,16 +7,8 @@ import { toast } from "sonner";
 import { Package } from "lucide-react";
 import { useCart } from "@/context/cart-context";
 import { useStoreNavigate } from "@/hooks/useStoreNavigate";
-
-interface SimpleProduct {
-  id: number;
-  name: string;
-  slug: string;
-  price: number;
-  compareAtPrice?: number | null;
-  badgeText?: string | null;
-  primaryImage: string | null;
-}
+import { getQuickAddState, toCartItem, type QuickAddState } from "@/lib/quick-add";
+import type { SimpleProduct, SimpleVariant } from "@/lib/simple-shop-data";
 
 interface Product extends SimpleProduct {
   inStock: boolean;
@@ -46,44 +38,38 @@ export function ShopProductGrid({ products }: ShopProductGridProps) {
     );
   }
 
-  const handleAddToCart = (e: React.MouseEvent, product: SimpleProduct) => {
-    e.stopPropagation();
-    e.preventDefault();
-    addItem({
-      variantId: product.id,
-      productId: product.id,
-      productName: product.name,
-      variantDescription: "Default",
-      price: product.price,
-      quantity: 1,
-      imageUrl: product.primaryImage || "",
-      stockAvailable: 99,
-    });
-    toast.success("Added to cart");
-  };
-
-  const handleBuyNow = (e: React.MouseEvent, product: SimpleProduct) => {
-    e.stopPropagation();
-    e.preventDefault();
-    addItem({
-      variantId: product.id,
-      productId: product.id,
-      productName: product.name,
-      variantDescription: "Default",
-      price: product.price,
-      quantity: 1,
-      imageUrl: product.primaryImage || "",
-      stockAvailable: 99,
-    });
-    navigate("product", { slug: product.slug });
-  };
-
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 md:gap-5 lg:grid-cols-4 lg:gap-6">
       {products.map((product) => {
         const discountPercent = product.compareAtPrice
           ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
           : 0;
+
+        const state = getQuickAddState(product);
+
+        const handleAddToCart = (e: React.MouseEvent) => {
+          e.stopPropagation();
+          e.preventDefault();
+          if (state.kind !== "single") return;
+          const payload = toCartItem(product, state);
+          addItem(payload);
+          toast.success("Added to cart");
+        };
+
+        const handleBuyNow = (e: React.MouseEvent) => {
+          e.stopPropagation();
+          e.preventDefault();
+          if (state.kind !== "single") return;
+          const payload = toCartItem(product, state);
+          addItem(payload);
+          navigate("checkout");
+        };
+
+        const handleAddToCartChoose = (e: React.MouseEvent) => {
+          e.stopPropagation();
+          e.preventDefault();
+          navigate("product", { slug: product.slug });
+        };
 
         return (
           <Card
@@ -122,7 +108,7 @@ export function ShopProductGrid({ products }: ShopProductGridProps) {
               </div>
 
               {/* Product Details */}
-              <div className="p-4 flex flex-col flex-1 gap-3">
+              <div className="p-3 sm:p-4 flex flex-col flex-1 gap-3">
                 <div>
                   <h3 className="text-sm font-semibold text-neutral-900 line-clamp-2 leading-snug group-hover:text-orange-600 transition-colors">
                     {product.name}
@@ -139,21 +125,68 @@ export function ShopProductGrid({ products }: ShopProductGridProps) {
                   </div>
                 </div>
 
-                {/* Buttons Row */}
-                <div className="flex items-center gap-2 mt-auto pt-2">
-                  <Button
-                    variant="outline"
-                    className="flex-1 text-xs h-9 rounded-lg border-neutral-200 hover:bg-neutral-50"
-                    onClick={(e) => handleAddToCart(e, product)}
-                  >
-                    Add to Cart
-                  </Button>
-                  <Button
-                    className="flex-1 text-xs h-9 rounded-lg bg-orange-500 hover:bg-orange-600 text-white"
-                    onClick={(e) => handleBuyNow(e, product)}
-                  >
-                    Buy Now
-                  </Button>
+                {/* Buttons Row — mobile: stack, desktop: row */}
+                <div className="flex flex-col sm:flex-row gap-2 mt-auto pt-2">
+                  {state.kind === "single" && (
+                    <>
+                      <Button
+                        variant="outline"
+                        className="flex-1 text-xs sm:text-sm h-10 rounded-lg border-neutral-200 hover:bg-neutral-50 whitespace-nowrap"
+                        onClick={handleAddToCart}
+                      >
+                        Add to Cart
+                      </Button>
+                      <Button
+                        className="flex-1 text-xs sm:text-sm h-10 rounded-lg bg-orange-500 hover:bg-orange-600 text-white whitespace-nowrap"
+                        onClick={handleBuyNow}
+                      >
+                        Buy Now
+                      </Button>
+                    </>
+                  )}
+                  {state.kind === "choose" && (
+                    <Button
+                      variant="outline"
+                      className="flex-1 text-xs sm:text-sm h-10 rounded-lg border-neutral-200 hover:bg-neutral-50 whitespace-nowrap"
+                      onClick={handleAddToCartChoose}
+                    >
+                      Select Options
+                    </Button>
+                  )}
+                  {state.kind === "soldout" && (
+                    <>
+                      <Button
+                        variant="outline"
+                        disabled
+                        className="flex-1 text-xs sm:text-sm h-10 rounded-lg border-neutral-200 whitespace-nowrap"
+                      >
+                        Out of Stock
+                      </Button>
+                      <Button
+                        disabled
+                        className="flex-1 text-xs sm:text-sm h-10 rounded-lg bg-neutral-300 text-neutral-500 whitespace-nowrap"
+                      >
+                        Out of Stock
+                      </Button>
+                    </>
+                  )}
+                  {state.kind === "unavailable" && (
+                    <>
+                      <Button
+                        variant="outline"
+                        disabled
+                        className="flex-1 text-xs sm:text-sm h-10 rounded-lg border-neutral-200 whitespace-nowrap"
+                      >
+                        Unavailable
+                      </Button>
+                      <Button
+                        disabled
+                        className="flex-1 text-xs sm:text-sm h-10 rounded-lg bg-neutral-300 text-neutral-500 whitespace-nowrap"
+                      >
+                        Unavailable
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             </CardContent>
