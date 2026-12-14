@@ -548,16 +548,11 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
     };
   }, [slug]);
 
-  // ── Sync quantity with selected bundle tier ──
-  useEffect(() => {
-    if (product?.bundleOffers && product.bundleOffers.length > 0) {
-      const tier = product.bundleOffers[selectedBundleIndex];
-      if (tier) setQuantity(tier.quantity);
-    }
-  }, [product, selectedBundleIndex]);
-
   // Get variant type keys, filtering out single-option types (auto-selected)
-  const variantTypeKeys = product ? Object.keys(product.variantTypes) : [];
+  const variantTypeKeys = useMemo(
+    () => product ? Object.keys(product.variantTypes) : [],
+    [product]
+  );
   const hasMultipleColors = product?.variantTypes?.color && product.variantTypes.color.length > 1;
   const hasMultipleSizes = product?.variantTypes?.size && product.variantTypes.size.length > 1;
 
@@ -628,36 +623,33 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
 
     setIsAddingToCart(true);
 
-    // Build variant description - handle both auto-selected and user-selected cases
-    const variantParts: string[] = [];
-
-    for (const key of variantTypeKeys) {
-      const selected = selectedVariants[key];
-      if (selected) {
-        variantParts.push(`${key.charAt(0).toUpperCase() + key.slice(1)}: ${selected.value}`);
-      } else if (product.variantTypes[key]) {
-        // For auto-selected cases, find the value from variantTypes
-        const firstOption = product.variantTypes[key][0];
-        if (firstOption) {
-          variantParts.push(`${key.charAt(0).toUpperCase() + key.slice(1)}: ${firstOption.value}`);
-        }
-      }
-    }
-    const variantDescription = variantParts.join(", ");
+    const variantDescription = variantTypeKeys
+      .map((key) => selectedVariants[key]?.value ?? product.variantTypes[key]?.[0]?.value)
+      .map((value, index) => {
+        if (!value) return null;
+        const key = variantTypeKeys[index];
+        return `${key.charAt(0).toUpperCase() + key.slice(1)}: ${value}`;
+      })
+      .filter((value): value is string => value !== null)
+      .join(", ");
 
     const selectedBundle = product.bundleOffers?.[selectedBundleIndex];
     const basePrice = currentVariant.price ?? product.price;
+    const requestedQuantity = selectedBundle?.quantity ?? quantity;
+    const regularUnitPriceMinor = Math.round((basePrice * 100) + Number.EPSILON);
+    const regularSubtotalMinor = regularUnitPriceMinor * requestedQuantity;
+    const payableMinor = selectedBundle
+      ? Math.round((selectedBundle.price * 100) + Number.EPSILON)
+      : regularSubtotalMinor;
     const effectivePrice = selectedBundle
-      ? selectedBundle.price / selectedBundle.quantity
+      ? payableMinor / 100 / requestedQuantity
       : basePrice;
     const effectiveDescription = selectedBundle
       ? [variantDescription, selectedBundle.label].filter(Boolean).join(" — ")
       : variantDescription;
 
     // Calculate bundle discount if applicable
-    const bundleDiscount = selectedBundle
-      ? (basePrice - effectivePrice) * quantity
-      : 0;
+    const bundleDiscount = (regularSubtotalMinor - payableMinor) / 100;
 
     try {
       addItem({
@@ -666,11 +658,11 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
         productName: product.name,
         variantDescription: effectiveDescription,
         price: effectivePrice,
-        quantity: quantity,
+        quantity: requestedQuantity,
         imageUrl: product.primaryImage || "",
         stockAvailable: currentVariant.stockQuantity,
-        // Bundle offer fields
         originalPrice: basePrice,
+        payableMinor,
         bundleLabel: selectedBundle?.label,
         bundleDiscount: bundleDiscount,
         bundleQuantity: selectedBundle?.quantity,
@@ -716,7 +708,9 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
     : 0;
 
   const maxStock = currentVariant?.stockQuantity || 0;
-  const bundleExceedsStock = Boolean(product.bundleOffers?.length) && quantity > maxStock;
+  const selectedTier = product.bundleOffers?.[selectedBundleIndex];
+  const requestedQuantity = selectedTier?.quantity ?? quantity;
+  const bundleExceedsStock = Boolean(selectedTier) && requestedQuantity > maxStock;
 
   // ── Render ──
   return (
@@ -1116,9 +1110,9 @@ export default function ProductDetail({ slug, onNavigate, isAuthenticated }: Pro
           )}
 
           {/* Bundle stock warning */}
-          {product.bundleOffers && product.bundleOffers.length > 0 && quantity > maxStock && allVariantTypesSelected && (
+          {selectedTier && requestedQuantity > maxStock && allVariantTypesSelected && (
             <p className="text-xs sm:text-sm text-destructive">
-              Only {maxStock} {maxStock === 1 ? "unit" : "units"} in stock — this bundle ({quantity} units) is currently unavailable.
+              Only {maxStock} {maxStock === 1 ? "unit" : "units"} in stock — this bundle ({requestedQuantity} units) is currently unavailable.
             </p>
           )}
 

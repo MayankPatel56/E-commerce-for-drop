@@ -36,6 +36,7 @@ interface OrderItem {
     variantType: string;
     variantValue: string;
     productName: string;
+    pricing?: { bundleLabel?: string | null };
   } | null;
   variant: Variant | null;
 }
@@ -194,6 +195,11 @@ export function OrdersDetailClient({ order, shippingAddress, variants }: OrdersD
                       {variant?.variantType && (
                         <p className="text-sm text-muted-foreground">
                           {variant.variantType}: {variant.variantValue} ({item.variantSnapshot?.sku})
+                        </p>
+                      )}
+                      {item.variantSnapshot?.pricing?.bundleLabel && (
+                        <p className="text-sm font-medium text-green-700 dark:text-green-400">
+                          {item.variantSnapshot.pricing.bundleLabel}
                         </p>
                       )}
                       <p className="text-sm text-muted-foreground">

@@ -4,13 +4,13 @@ import React, { useCallback } from "react";
 import { signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import {
   LayoutDashboard,
   Package,
   ClipboardList,
   MessageSquare,
   LogOut,
-  Store,
   Home,
   Settings,
   Users,
@@ -59,11 +59,8 @@ function NavContent({
   return (
     <div className="flex flex-col h-full">
       {/* Logo */}
-      <div className="flex items-center gap-2 px-4 py-5">
-        <Store className="h-6 w-6 text-primary shrink-0" />
-        <span className="text-lg font-bold tracking-tight whitespace-nowrap">
-          Indicore Originals
-        </span>
+      <div className="flex items-center px-4 py-5">
+        <BrandLogo variant="admin" />
       </div>
 
       <Separator />

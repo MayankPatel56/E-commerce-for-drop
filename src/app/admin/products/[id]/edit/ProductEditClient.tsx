@@ -1,30 +1,16 @@
 "use client";
 
 import { useRouter, useParams } from "next/navigation";
-import { useEffect, useState } from "react";
 import { ProductFormSimple } from "@/components/admin/product-form-simple";
 
 export function ProductEditClient() {
   const router = useRouter();
   const params = useParams();
-  const [productId, setProductId] = useState<number | null>(null);
-  const [isClient, setIsClient] = useState(false);
+  const idValue = params.id;
+  const idStr = typeof idValue === "string" ? idValue : (idValue?.[0] ?? "");
+  const productId = parseInt(idStr, 10);
 
-  useEffect(() => {
-    setIsClient(true);
-    const idValue = params.id;
-    const idStr = typeof idValue === 'string' ? idValue : (idValue?.[0] ?? '');
-    const id = parseInt(idStr, 10);
-    if (!isNaN(id)) {
-      setProductId(id);
-    }
-  }, [params]);
-
-  if (!isClient) {
-    return <div className="p-8 text-center">Loading...</div>;
-  }
-
-  if (productId === null) {
+  if (isNaN(productId)) {
     return <div className="p-8">Invalid product ID</div>;
   }
 

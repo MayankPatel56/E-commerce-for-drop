@@ -287,38 +287,52 @@ function EditReviewDialog({
 
 export function CustomerReviews({ onNavigate }: CustomerReviewsProps) {
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   // Edit state
   const [editingReview, setEditingReview] = useState<CustomerReview | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const requestKey = String(refreshVersion);
+  const loading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
   // ─── Fetch Reviews ──────────────────────────────────────────────────────
 
-  const fetchReviews = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/customer/reviews");
-      if (!res.ok) {
-        throw new Error("Failed to load reviews");
-      }
-      const data: CustomerReview[] = await res.json();
-      setReviews(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong"
-      );
-    } finally {
-      setLoading(false);
+  const requestReviews = useCallback(async (signal: AbortSignal): Promise<CustomerReview[]> => {
+    const res = await fetch("/api/customer/reviews", { signal });
+    if (!res.ok) {
+      throw new Error("Failed to load reviews");
     }
+    const data: CustomerReview[] = await res.json();
+    return data;
   }, []);
 
   useEffect(() => {
-    fetchReviews();
-  }, [fetchReviews]);
+    const controller = new AbortController();
+    void requestReviews(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setReviews(result);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Something went wrong",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestReviews, requestKey]);
+
+  const refreshReviews = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   // ─── Save Edited Review ────────────────────────────────────────────────
 
@@ -341,11 +355,12 @@ export function CustomerReviews({ onNavigate }: CustomerReviewsProps) {
       }
       setEditDialogOpen(false);
       setEditingReview(null);
-      await fetchReviews();
+      refreshReviews();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to save review"
-      );
+      setRequestError({
+        key: requestKey,
+        message: err instanceof Error ? err.message : "Failed to save review",
+      });
     } finally {
       setSaving(false);
     }
@@ -384,7 +399,7 @@ export function CustomerReviews({ onNavigate }: CustomerReviewsProps) {
             <p className="text-sm text-destructive font-medium">{error}</p>
             <Button
               variant="outline"
-              onClick={fetchReviews}
+              onClick={refreshReviews}
               className="min-h-[44px]"
             >
               Try Again

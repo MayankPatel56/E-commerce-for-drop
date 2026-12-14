@@ -51,8 +51,9 @@ interface Faq {
 
 export function FaqManager() {
   const [faqs, setFaqs] = useState<Faq[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   // Search
   const [searchQuery, setSearchQuery] = useState("");
@@ -80,32 +81,45 @@ export function FaqManager() {
 
   // Reorder
   const [reorderingId, setReorderingId] = useState<number | null>(null);
+  const requestKey = JSON.stringify([searchDebounce, refreshVersion]);
+  const isLoading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
   // ── Fetch FAQs ─────────────────────────────────────────────────────────────
 
-  const fetchFaqs = useCallback(async (search?: string) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const url = search
-        ? `/api/admin/faq?search=${encodeURIComponent(search)}`
-        : "/api/admin/faq";
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Failed to fetch FAQs");
-      const data = await res.json();
-      setFaqs(data.faqs || []);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load FAQs"
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const requestFaqs = useCallback(async (signal: AbortSignal): Promise<Faq[]> => {
+    const url = searchDebounce
+      ? `/api/admin/faq?search=${encodeURIComponent(searchDebounce)}`
+      : "/api/admin/faq";
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error("Failed to fetch FAQs");
+    const data: { faqs?: Faq[] } = await res.json();
+    return data.faqs || [];
+  }, [searchDebounce]);
 
   useEffect(() => {
-    fetchFaqs();
-  }, [fetchFaqs]);
+    const controller = new AbortController();
+    void requestFaqs(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setFaqs(result);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Failed to load FAQs",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestFaqs, requestKey]);
+
+  const refreshFaqs = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   // ── Debounced search ───────────────────────────────────────────────────────
 
@@ -118,8 +132,10 @@ export function FaqManager() {
   };
 
   useEffect(() => {
-    fetchFaqs(searchDebounce || undefined);
-  }, [searchDebounce, fetchFaqs]);
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
+  }, []);
 
   // ── Add FAQ ────────────────────────────────────────────────────────────────
 
@@ -157,7 +173,7 @@ export function FaqManager() {
       setNewQuestion("");
       setNewAnswer("");
       setShowAddForm(false);
-      fetchFaqs(searchDebounce || undefined);
+      refreshFaqs();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to create FAQ"
@@ -209,7 +225,7 @@ export function FaqManager() {
 
       toast.success("FAQ updated successfully");
       setEditingId(null);
-      fetchFaqs(searchDebounce || undefined);
+      refreshFaqs();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to update FAQ"
@@ -235,7 +251,7 @@ export function FaqManager() {
         throw new Error(data.error || "Failed to toggle FAQ");
       }
 
-      fetchFaqs(searchDebounce || undefined);
+      refreshFaqs();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to toggle FAQ"
@@ -263,7 +279,7 @@ export function FaqManager() {
 
       toast.success("FAQ deleted successfully");
       setDeleteTarget(null);
-      fetchFaqs(searchDebounce || undefined);
+      refreshFaqs();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to delete FAQ"
@@ -302,7 +318,7 @@ export function FaqManager() {
         }),
       ]);
 
-      fetchFaqs(searchDebounce || undefined);
+      refreshFaqs();
     } catch {
       toast.error("Failed to reorder FAQ");
     } finally {
@@ -340,7 +356,7 @@ export function FaqManager() {
         <AlertCircle className="h-12 w-12 text-destructive/50 mb-4" />
         <h3 className="text-lg font-medium">Failed to load FAQs</h3>
         <p className="text-sm text-muted-foreground mt-1">{error}</p>
-        <Button onClick={() => fetchFaqs()} className="mt-4 min-h-[44px]">
+        <Button onClick={refreshFaqs} className="mt-4 min-h-[44px]">
           Try Again
         </Button>
       </div>

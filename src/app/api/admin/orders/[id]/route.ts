@@ -61,25 +61,32 @@ export async function GET(
       internalNotes: order.internalNotes,
       shippingAddress,
       customer: order.customer,
-      items: order.orderItems.map((item) => ({
-        id: item.id,
-        variantId: item.variantId,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        // OrderItem has no lineTotal column; compute it server-side so the
-        // client always receives a concrete number (never undefined).
-        lineTotal: Number((item.unitPrice * item.quantity).toFixed(2)),
-        variantSnapshot: item.variantSnapshot ?? null,
-        variant: item.variant
-          ? {
-              id: item.variant.id,
-              sku: item.variant.sku,
-              variantType: item.variant.variantType,
-              variantValue: item.variant.variantValue,
-              product: item.variant.product,
-            }
-          : null,
-      })),
+      items: order.orderItems.map((item) => {
+        const snapshot = item.variantSnapshot as {
+          pricing?: { lineTotalMinor?: number; bundleLabel?: string | null };
+        } | null;
+        const savedLineTotal = snapshot?.pricing?.lineTotalMinor;
+        return {
+          id: item.id,
+          variantId: item.variantId,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineTotal: typeof savedLineTotal === "number"
+            ? savedLineTotal / 100
+            : Number((item.unitPrice * item.quantity).toFixed(2)),
+          bundleLabel: snapshot?.pricing?.bundleLabel ?? null,
+          variantSnapshot: item.variantSnapshot ?? null,
+          variant: item.variant
+            ? {
+                id: item.variant.id,
+                sku: item.variant.sku,
+                variantType: item.variant.variantType,
+                variantValue: item.variant.variantValue,
+                product: item.variant.product,
+              }
+            : null,
+        };
+      }),
     });
   } catch (error) {
     console.error("GET /api/admin/orders/[id] error:", error);

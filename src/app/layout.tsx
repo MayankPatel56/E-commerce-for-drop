@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     "Shop curated products from Indicore Originals. Modern, mobile-first e-commerce platform with COD payment.",
   metadataBase: new URL(SITE_URL),
   icons: {
-    icon: "/logo.png",
+    icon: "/fav.png",
   },
 };
 

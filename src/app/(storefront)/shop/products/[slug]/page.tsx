@@ -49,7 +49,7 @@ export async function generateMetadata({
     ? product.primaryImage.startsWith("http")
       ? product.primaryImage
       : `${SITE_URL}${product.primaryImage}`
-    : `${SITE_URL}/logo.png`;
+    : `${SITE_URL}/indicore-logo.png`;
 
   return {
     title,
@@ -112,7 +112,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   return (
     <Suspense fallback={<ProductDetailSkeleton />}>
       <ProductJsonLd product={safeProduct} siteUrl={SITE_URL} />
-      <ProductInteractiveView product={safeProduct} />
+      <ProductInteractiveView key={safeProduct.id} product={safeProduct} />
     </Suspense>
   );
 }

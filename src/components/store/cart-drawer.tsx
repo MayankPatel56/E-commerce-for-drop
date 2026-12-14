@@ -12,8 +12,9 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { useCart, type CartItem } from "@/context/cart-context";
+import { getCartLineTotal, useCart } from "@/context/cart-context";
 
 interface CartDrawerProps {
   open: boolean;
@@ -112,7 +113,7 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
               <AnimatePresence initial={false}>
                 {items.map((item, index) => (
                   <motion.div
-                    key={item.variantId}
+                    key={item.cartLineId}
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: 20, height: 0 }}
@@ -142,8 +143,13 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
                         <p className="text-xs text-muted-foreground line-clamp-1">
                           {item.variantDescription}
                         </p>
+                        {item.bundleQuantity != null && item.bundleLabel && (
+                          <p className="text-xs font-medium text-green-700 dark:text-green-400">
+                            {item.bundleLabel}
+                          </p>
+                        )}
                         <p className="text-sm font-bold text-primary">
-                          {formatPrice(item.price * item.quantity)}
+                          {formatPrice(getCartLineTotal(item))}
                         </p>
                         {item.bundleDiscount && item.bundleDiscount > 0 && (
                           <div className="inline-block bg-green-100 dark:bg-green-950/50 px-2 py-1 rounded-full">
@@ -166,9 +172,12 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
                             size="icon"
                             className="h-10 w-10 xs:h-11 xs:w-11 min-h-10 min-w-10 xs:min-h-11 xs:min-w-11 rounded-lg xs:rounded-full hover:bg-muted transition-colors"
                             disabled={item.quantity <= 1}
-                            onClick={() =>
-                              updateQuantity(item.variantId, item.quantity - 1)
-                            }
+                            onClick={() => {
+                              if (item.bundleQuantity != null) {
+                                toast.info("Changing quantity removes bundle pricing; regular unit pricing will apply.");
+                              }
+                              updateQuantity(item.cartLineId, item.quantity - 1);
+                            }}
                             aria-label="Decrease quantity"
                           >
                             <Minus className="size-4 xs:size-4.5" />
@@ -181,9 +190,12 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
                             size="icon"
                             className="h-10 w-10 xs:h-11 xs:w-11 min-h-10 min-w-10 xs:min-h-11 xs:min-w-11 rounded-lg xs:rounded-full hover:bg-muted transition-colors"
                             disabled={item.quantity >= item.stockAvailable}
-                            onClick={() =>
-                              updateQuantity(item.variantId, item.quantity + 1)
-                            }
+                            onClick={() => {
+                              if (item.bundleQuantity != null) {
+                                toast.info("Changing quantity removes bundle pricing; regular unit pricing will apply.");
+                              }
+                              updateQuantity(item.cartLineId, item.quantity + 1);
+                            }}
                             aria-label="Increase quantity"
                           >
                             <Plus className="size-4 xs:size-4.5" />
@@ -193,7 +205,7 @@ export function CartDrawer({ open, onOpenChange, onNavigate }: CartDrawerProps) 
                           variant="ghost"
                           size="icon"
                           className="h-10 w-10 xs:h-11 xs:w-11 min-h-10 min-w-10 xs:min-h-11 xs:min-w-11 rounded-lg xs:rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all"
-                          onClick={() => removeItem(item.variantId)}
+                          onClick={() => removeItem(item.cartLineId)}
                           aria-label={`Remove ${item.productName}`}
                         >
                           <Trash2 className="size-4 xs:size-5" />

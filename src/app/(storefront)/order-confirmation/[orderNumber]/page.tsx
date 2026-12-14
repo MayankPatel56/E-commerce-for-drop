@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { OrderConfirmationWrapper } from "@/components/store/order-confirmation-wrapper";
+import { db } from "@/lib/db";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ??
@@ -34,5 +35,11 @@ export default async function OrderConfirmationPage({ params }: OrderConfirmatio
     notFound();
   }
 
-  return <OrderConfirmationWrapper orderNumber={orderNumber} />;
+  const order = await db.order.findUnique({
+    where: { orderNumber },
+    select: { cartTotal: true },
+  });
+  if (!order) notFound();
+
+  return <OrderConfirmationWrapper orderNumber={orderNumber} orderTotal={order.cartTotal} />;
 }

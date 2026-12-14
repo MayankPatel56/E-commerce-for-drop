@@ -76,7 +76,7 @@ function getRoleBadge(role: string) {
 
 function getRegisteredBadge(isRegistered: boolean) {
   return isRegistered ? (
-    <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 border-green-200 dark:border-green-800 border-transparent">
+    <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 border-green-200 dark:border-green-800">
       Yes
     </Badge>
   ) : (
@@ -89,8 +89,9 @@ function getRegisteredBadge(isRegistered: boolean) {
 export function CustomersTable() {
   // Data
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   // Filters
   const [searchInput, setSearchInput] = useState("");
@@ -100,36 +101,49 @@ export function CustomersTable() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  const requestKey = JSON.stringify([search, page, refreshVersion]);
+  const isLoading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
   // ── Fetch ────────────────────────────────────────────────────────────────
 
-  const fetchCustomers = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const requestCustomers = useCallback(async (signal: AbortSignal): Promise<CustomersResponse> => {
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    params.set("page", String(page));
+    params.set("limit", String(PAGE_LIMIT));
 
-    try {
-      const params = new URLSearchParams();
-      if (search) params.set("search", search);
-      params.set("page", String(page));
-      params.set("limit", String(PAGE_LIMIT));
-
-      const res = await fetch(`/api/admin/customers?${params.toString()}`);
-      if (!res.ok) throw new Error("Failed to fetch customers");
-
-      const data: CustomersResponse = await res.json();
-      setCustomers(data.customers ?? []);
-      setTotal(data.total ?? 0);
-      setTotalPages(data.totalPages ?? 0);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
-    } finally {
-      setIsLoading(false);
-    }
+    const res = await fetch(`/api/admin/customers?${params.toString()}`, { signal });
+    if (!res.ok) throw new Error("Failed to fetch customers");
+    const data: CustomersResponse = await res.json();
+    return data;
   }, [search, page]);
 
   useEffect(() => {
-    fetchCustomers();
-  }, [fetchCustomers]);
+    const controller = new AbortController();
+    void requestCustomers(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setCustomers(result.customers ?? []);
+        setTotal(result.total ?? 0);
+        setTotalPages(result.totalPages ?? 0);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "An error occurred",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestCustomers, requestKey]);
+
+  const refreshCustomers = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   // Debounced search (400ms)
   useEffect(() => {
@@ -155,13 +169,13 @@ export function CustomersTable() {
     <div className="space-y-2">
       {Array.from({ length: 5 }).map((_, i) => (
         <div key={i} className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 p-3 border-b">
-          <Skeleton className="h-5 w-full sm:w-[120px]" />
-          <Skeleton className="h-5 w-full sm:w-[180px]" />
-          <Skeleton className="h-5 w-full sm:w-[100px]" />
-          <Skeleton className="h-5 w-full sm:w-[70px]" />
-          <Skeleton className="h-5 w-full sm:w-[50px]" />
-          <Skeleton className="h-5 w-full sm:w-[60px]" />
-          <Skeleton className="h-5 w-full sm:w-[90px]" />
+          <Skeleton className="h-5 w-full sm:w-30" />
+          <Skeleton className="h-5 w-full sm:w-45" />
+          <Skeleton className="h-5 w-full sm:w-25" />
+          <Skeleton className="h-5 w-full sm:w-17.5" />
+          <Skeleton className="h-5 w-full sm:w-12.5" />
+          <Skeleton className="h-5 w-full sm:w-15" />
+          <Skeleton className="h-5 w-full sm:w-22.5" />
         </div>
       ))}
     </div>
@@ -270,7 +284,7 @@ export function CustomersTable() {
               variant="outline"
               size="sm"
               className="mt-2 min-h-[44px]"
-              onClick={() => fetchCustomers()}
+              onClick={refreshCustomers}
             >
               <Loader2 className="h-3.5 w-3.5 mr-2" />
               Retry

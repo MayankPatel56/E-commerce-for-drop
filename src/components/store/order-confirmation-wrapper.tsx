@@ -10,10 +10,12 @@ import { OrderConfirmation } from "./order-confirmation";
  */
 export function OrderConfirmationWrapper({
   orderNumber,
+  orderTotal,
 }: {
   orderNumber: string;
+  orderTotal: number;
 }) {
   const navigate = useStoreNavigate();
 
-  return <OrderConfirmation orderNumber={orderNumber} onNavigate={navigate} />;
+  return <OrderConfirmation orderNumber={orderNumber} orderTotal={orderTotal} onNavigate={navigate} />;
 }

@@ -37,6 +37,10 @@ interface OrderItem {
     name?: string;
     type?: string;
     value?: string;
+    productName?: string;
+    variantType?: string;
+    variantValue?: string;
+    pricing?: { bundleLabel?: string | null };
     [key: string]: unknown;
   } | null;
   quantity: number;
@@ -468,15 +472,22 @@ export function TrackOrderPage({ onNavigate }: TrackOrderPageProps) {
                         >
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium">
-                              {item.variantSnapshot?.name ?? "Item"}
+                              {item.variantSnapshot?.productName ??
+                                item.variantSnapshot?.name ??
+                                "Item"}
                             </p>
-                            {item.variantSnapshot?.type &&
-                              item.variantSnapshot?.value && (
+                            {(item.variantSnapshot?.variantType ?? item.variantSnapshot?.type) &&
+                              (item.variantSnapshot?.variantValue ?? item.variantSnapshot?.value) && (
                                 <p className="mt-0.5 text-xs text-muted-foreground">
-                                  {item.variantSnapshot.type}:{" "}
-                                  {item.variantSnapshot.value}
+                                  {item.variantSnapshot.variantType ?? item.variantSnapshot.type}:{" "}
+                                  {item.variantSnapshot.variantValue ?? item.variantSnapshot.value}
                                 </p>
                               )}
+                            {item.variantSnapshot?.pricing?.bundleLabel && (
+                              <p className="mt-0.5 text-xs font-medium text-green-700 dark:text-green-400">
+                                {item.variantSnapshot.pricing.bundleLabel}
+                              </p>
+                            )}
                           </div>
                           <div className="shrink-0 text-right">
                             <p className="text-sm font-medium">

@@ -33,6 +33,7 @@ export interface ProductReview {
 export interface ProductBundleOffer {
   quantity: number;
   label: string;
+  /** Total price for the configured quantity, not a per-item price. */
   price: number;
   compareAtPrice: number | null;
   badge: string | null;

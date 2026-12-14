@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -143,8 +143,9 @@ export function OrdersTable({ onViewOrder, onRefresh }: OrdersTableProps) {
   // Data
   const [orders, setOrders] = useState<Order[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   // Filters
   const [searchInput, setSearchInput] = useState("");
@@ -160,45 +161,52 @@ export function OrdersTable({ onViewOrder, onRefresh }: OrdersTableProps) {
     total: 0,
     totalPages: 0,
   });
+  const requestKey = JSON.stringify([search, statusFilter, sortBy, page, refreshVersion]);
+  const isLoading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
   // ── Fetch ────────────────────────────────────────────────────────────────
 
-  const fetchOrdersRef = useRef<() => void>(() => {});
+  const requestOrders = useCallback(async (signal: AbortSignal): Promise<OrdersResponse> => {
+    const params = new URLSearchParams();
+    if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
+    if (search) params.set("search", search);
+    params.set("page", String(page));
+    params.set("limit", String(PAGE_LIMIT));
+    params.set("sortBy", sortBy);
 
-  const fetchOrders = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const params = new URLSearchParams();
-      if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
-      if (search) params.set("search", search);
-      params.set("page", String(page));
-      params.set("limit", String(PAGE_LIMIT));
-      params.set("sortBy", sortBy);
-
-      const res = await fetch(`/api/admin/orders?${params.toString()}`);
-      if (!res.ok) throw new Error("Failed to fetch orders");
-
-      const data: OrdersResponse = await res.json();
-      setOrders(data.orders ?? []);
-      setPendingCount(data.pendingCount ?? 0);
-      setPagination(data.pagination ?? { page: 1, limit: PAGE_LIMIT, total: 0, totalPages: 0 });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "An error occurred");
-    } finally {
-      setIsLoading(false);
-    }
+    const res = await fetch(`/api/admin/orders?${params.toString()}`, { signal });
+    if (!res.ok) throw new Error("Failed to fetch orders");
+    const data: OrdersResponse = await res.json();
+    return data;
   }, [search, statusFilter, sortBy, page]);
 
-  // Update ref to always have the latest fetchOrders
   useEffect(() => {
-    fetchOrdersRef.current = () => fetchOrders();
-  }, [fetchOrders]);
+    const controller = new AbortController();
+    void requestOrders(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setOrders(result.orders ?? []);
+        setPendingCount(result.pendingCount ?? 0);
+        setPagination(result.pagination ?? { page: 1, limit: PAGE_LIMIT, total: 0, totalPages: 0 });
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "An error occurred",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestOrders, requestKey]);
 
-  useEffect(() => {
-    fetchOrders();
-  }, []);
+  const refreshOrders = useCallback(() => {
+    onRefresh?.();
+    setRefreshVersion((version) => version + 1);
+  }, [onRefresh]);
 
   // Debounced search (400ms)
   useEffect(() => {
@@ -367,7 +375,7 @@ export function OrdersTable({ onViewOrder, onRefresh }: OrdersTableProps) {
               variant="outline"
               size="sm"
               className="mt-2 min-h-[44px]"
-              onClick={() => fetchOrders()}
+              onClick={refreshOrders}
             >
               <Loader2 className="h-3.5 w-3.5 mr-2" />
               Retry

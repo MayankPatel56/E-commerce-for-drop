@@ -63,6 +63,7 @@ interface OrderItem {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  bundleLabel?: string | null;
   variantSnapshot: Record<string, unknown> | null;
   variant: {
     id: number;
@@ -167,41 +168,53 @@ export function OrderDetail({
   onRefresh,
 }: OrderDetailProps) {
   const [order, setOrder] = useState<Order | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   // Action states
   const [actionLoading, setActionLoading] = useState(false);
   const [codNotes, setCodNotes] = useState("");
   const [returnNotes, setReturnNotes] = useState("");
   const [internalNote, setInternalNote] = useState("");
+  const requestKey = `${orderId}:${refreshVersion}`;
+  const loading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
-  const fetchOrder = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/admin/orders/${orderId}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || "Failed to load order");
-      }
-      const data: Order = await res.json();
-      setOrder(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
-    } finally {
-      setLoading(false);
+  const requestOrder = useCallback(async (signal: AbortSignal): Promise<Order> => {
+    const res = await fetch(`/api/admin/orders/${orderId}`, { signal });
+    if (!res.ok) {
+      const body: { error?: string } = await res.json().catch(() => ({}));
+      throw new Error(body.error || "Failed to load order");
     }
+    const data: Order = await res.json();
+    return data;
   }, [orderId]);
 
   useEffect(() => {
-    fetchOrder();
-  }, [fetchOrder]);
+    const controller = new AbortController();
+    void requestOrder(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setOrder(result);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Unknown error",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestOrder, requestKey]);
 
   const refresh = useCallback(() => {
     onRefresh?.();
-    fetchOrder();
-  }, [onRefresh, fetchOrder]);
+    setRefreshVersion((version) => version + 1);
+  }, [onRefresh]);
 
   /* --- Status transition helpers ------------------------------------ */
 
@@ -321,7 +334,7 @@ export function OrderDetail({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground min-h-[44px] min-w-[44px] justify-start"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground min-h-11 min-w-11 justify-start"
       >
         <ArrowLeft className="size-4" />
         Back to Orders
@@ -395,7 +408,7 @@ export function OrderDetail({
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
-              <div className="min-w-[600px]">
+              <div className="min-w-150">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -418,11 +431,18 @@ export function OrderDetail({
                             "Unknown Product"}
                         </TableCell>
                         <TableCell className="text-muted-foreground">
-                          {item.variantSnapshot?.variantType
-                            ? `${item.variantSnapshot.variantType as string}: ${item.variantSnapshot.variantValue as string}`
-                            : item.variant
-                              ? `${item.variant.variantType}: ${item.variant.variantValue}`
-                              : "—"}
+                          <div>
+                            {item.variantSnapshot?.variantType
+                              ? `${item.variantSnapshot.variantType as string}: ${item.variantSnapshot.variantValue as string}`
+                              : item.variant
+                                ? `${item.variant.variantType}: ${item.variant.variantValue}`
+                                : "—"}
+                            {item.bundleLabel && (
+                              <p className="text-xs font-medium text-green-700 dark:text-green-400">
+                                {item.bundleLabel}
+                              </p>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className="hidden font-mono text-xs sm:table-cell">
                           {item.variant?.sku ?? "—"}
@@ -534,7 +554,7 @@ export function OrderDetail({
                 </div>
 
                 <Button
-                  className="w-full min-h-[44px]"
+                  className="w-full min-h-11"
                   onClick={verifyCod}
                   disabled={actionLoading}
                 >
@@ -561,7 +581,7 @@ export function OrderDetail({
                 <CardContent className="space-y-3">
                   {order.status === "confirmed" && (
                     <Button
-                      className="w-full min-h-[44px]"
+                      className="w-full min-h-11"
                       onClick={() => updateStatus("shipped")}
                       disabled={actionLoading}
                     >
@@ -576,7 +596,7 @@ export function OrderDetail({
 
                   {order.status === "shipped" && (
                     <Button
-                      className="w-full min-h-[44px]"
+                      className="w-full min-h-11"
                       onClick={() => updateStatus("delivered")}
                       disabled={actionLoading}
                     >
@@ -592,7 +612,7 @@ export function OrderDetail({
                   {order.status === "delivered" && (
                     <Button
                       variant="outline"
-                      className="w-full min-h-[44px]"
+                      className="w-full min-h-11"
                       onClick={() => updateStatus("return_requested")}
                       disabled={actionLoading}
                     >
@@ -609,7 +629,7 @@ export function OrderDetail({
 
                   <Button
                     variant="destructive"
-                    className="w-full min-h-[44px]"
+                    className="w-full min-h-11"
                     onClick={() => updateStatus("cancelled")}
                     disabled={actionLoading}
                   >
@@ -648,7 +668,7 @@ export function OrderDetail({
                 </div>
 
                 <Button
-                  className="w-full min-h-[44px]"
+                  className="w-full min-h-11"
                   onClick={processReturn}
                   disabled={actionLoading || !returnNotes.trim()}
                 >
@@ -680,7 +700,7 @@ export function OrderDetail({
               />
               <Button
                 variant="outline"
-                className="w-full min-h-[44px]"
+                className="w-full min-h-11"
                 onClick={saveInternalNote}
                 disabled={actionLoading || !internalNote.trim()}
               >
@@ -811,7 +831,7 @@ function ErrorState({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground min-h-[44px] min-w-[44px] justify-start"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground min-h-11 min-w-11 justify-start"
       >
         <ArrowLeft className="size-4" />
         Back to Orders

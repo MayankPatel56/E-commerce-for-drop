@@ -47,7 +47,7 @@ interface Order {
 }
 
 async function getOrderById(id: number): Promise<Order | null> {
-  return await db.order.findUnique({
+  const order = await db.order.findUnique({
     where: { id },
     include: {
       customer: {
@@ -68,7 +68,24 @@ async function getOrderById(id: number): Promise<Order | null> {
         },
       },
     },
-  }) as Order | null;
+  });
+  if (!order) return null;
+
+  return {
+    ...order,
+    orderItems: order.orderItems.map((item) => {
+      const snapshot = item.variantSnapshot as {
+        pricing?: { lineTotalMinor?: number };
+      } | null;
+      const savedLineTotal = snapshot?.pricing?.lineTotalMinor;
+      return {
+        ...item,
+        lineTotal: typeof savedLineTotal === "number"
+          ? savedLineTotal / 100
+          : Number((item.unitPrice * item.quantity).toFixed(2)),
+      };
+    }),
+  } as Order;
 }
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {

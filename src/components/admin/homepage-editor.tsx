@@ -105,8 +105,9 @@ const DEFAULT_REVIEWS = { max_reviews_to_show: 6 };
 export function HomepageEditor() {
   const [data, setData] = useState<HomepageData | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [saveProgress, setSaveProgress] = useState(0);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -117,40 +118,56 @@ export function HomepageEditor() {
     faq: false,
     footer: false,
   });
+  const requestKey = String(refreshVersion);
+  const isLoading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
   // ── Fetch all data ─────────────────────────────────────────────────────────
 
-  const fetchAll = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const [hpRes, prodRes] = await Promise.all([
-        fetch("/api/admin/homepage"),
-        fetch("/api/admin/products?limit=100&published=true"),
-      ]);
+  const requestAll = useCallback(async (
+    signal: AbortSignal
+  ): Promise<{ homepage: HomepageData; products?: Product[] }> => {
+    const [hpRes, prodRes] = await Promise.all([
+      fetch("/api/admin/homepage", { signal }),
+      fetch("/api/admin/products?limit=100&published=true", { signal }),
+    ]);
 
-      if (!hpRes.ok) throw new Error("Failed to fetch homepage content");
+    if (!hpRes.ok) throw new Error("Failed to fetch homepage content");
 
-      const hpData: HomepageData = await hpRes.json();
-      setData(hpData);
-
-      if (prodRes.ok) {
-        const prodJson = await prodRes.json();
-        const allProducts = prodJson.products || [];
-        setProducts(allProducts);
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load homepage data"
-      );
-    } finally {
-      setIsLoading(false);
+    const homepage: HomepageData = await hpRes.json();
+    let products: Product[] | undefined;
+    if (prodRes.ok) {
+      const prodJson: { products?: Product[] } = await prodRes.json();
+      products = prodJson.products || [];
     }
+
+    return { homepage, products };
   }, []);
 
   useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
+    const controller = new AbortController();
+    void requestAll(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setData(result.homepage);
+        if (result.products) setProducts(result.products);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Failed to load homepage data",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestAll, requestKey]);
+
+  const refreshHomepage = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -347,7 +364,7 @@ export function HomepageEditor() {
         <p className="text-sm text-muted-foreground mt-1 max-w-md">
           {error || "No data returned from the server"}
         </p>
-        <Button onClick={fetchAll} className="mt-6 min-h-11 rounded-full px-6">
+        <Button onClick={refreshHomepage} className="mt-6 min-h-11 rounded-full px-6">
           <RefreshCw className="h-4 w-4 mr-2" />
           Try Again
         </Button>

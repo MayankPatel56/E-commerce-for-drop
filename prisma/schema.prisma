@@ -8,6 +8,11 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+enum CouponDiscountType {
+  PERCENTAGE
+  FIXED
+}
+
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model User {
   id        String    @id @default(cuid())
@@ -39,6 +44,7 @@ model Customer {
   orders            Order[]
   reviews           Review[]
   wishlist          Wishlist[]
+  couponRedemptions CouponRedemption[]
 
   @@index([phone], map: "idx_customers_phone")
   @@index([role], map: "idx_customers_role")
@@ -71,6 +77,7 @@ model Product {
   variants       ProductVariant[]
   reviews        Review[]
   wishlist       Wishlist[]
+  couponEligibility CouponProduct[]
 
   @@index([slug], map: "idx_products_slug")
   @@index([price], map: "idx_products_price")
@@ -111,15 +118,90 @@ model Order {
   shippingAddress Json
   consentGiven    Boolean     @default(false)
   internalNotes   String?
+  couponId        Int?
+  couponCode      String?     @db.VarChar(64)
+  couponDiscountMinor Int     @default(0)
+  couponEligibleSubtotalMinor Int?
+  couponDiscountType CouponDiscountType?
+  couponDiscountValue Int?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
   customer        Customer?   @relation(fields: [customerId], references: [id])
   orderItems      OrderItem[]
+  idempotency     OrderIdempotency?
+  coupon          Coupon?     @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  couponRedemption CouponRedemption?
 
   @@index([customerId], map: "idx_orders_customer_id")
   @@index([status], map: "idx_orders_status")
   @@index([createdAt], map: "idx_orders_created_at")
   @@index([customerId, status], map: "idx_orders_customer_status")
+  @@index([couponId], map: "idx_orders_coupon_id")
+  @@unique([id, couponId], map: "Order_id_couponId_key")
+}
+
+model OrderIdempotency {
+  idempotencyKey     String   @id
+  scopeHash          String
+  requestFingerprint String
+  orderId            Int?     @unique
+  response           Json?
+  createdAt          DateTime @default(now())
+  order              Order?   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([scopeHash], map: "idx_order_idempotency_scope_hash")
+}
+
+model Coupon {
+  id                       Int                @id @default(autoincrement())
+  code                     String             @unique(map: "Coupon_code_key") @db.VarChar(64)
+  name                     String?            @db.VarChar(120)
+  description              String?
+  discountType             CouponDiscountType
+  discountValue            Int
+  minEligibleSubtotalMinor Int                @default(0)
+  maxDiscountMinor         Int?
+  startsAt                 DateTime?          @db.Timestamp(3)
+  endsAt                   DateTime?          @db.Timestamp(3)
+  usageLimit               Int?
+  perCustomerLimit         Int?
+  isActive                 Boolean            @default(true)
+  isPublic                 Boolean            @default(false)
+  createdAt                DateTime           @default(now()) @db.Timestamp(3)
+  updatedAt                DateTime           @updatedAt @db.Timestamp(3)
+  eligibleProducts         CouponProduct[]
+  redemptions              CouponRedemption[]
+  orders                   Order[]
+
+  @@index([isActive, isPublic], map: "idx_coupons_active_public")
+}
+
+model CouponProduct {
+  couponId  Int
+  productId Int
+  coupon    Coupon  @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([couponId, productId])
+  @@index([productId, couponId], map: "idx_coupon_products_product_coupon")
+}
+
+model CouponRedemption {
+  id                    Int      @id @default(autoincrement())
+  couponId              Int
+  orderId               Int      @unique(map: "CouponRedemption_orderId_key")
+  customerId            String?
+  redeemerKeyHash       String   @db.VarChar(64)
+  eligibleSubtotalMinor Int
+  discountMinor         Int
+  redeemedAt            DateTime @default(now()) @db.Timestamp(3)
+  coupon                Coupon   @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  order                 Order    @relation(fields: [orderId, couponId], references: [id, couponId], onDelete: Restrict, map: "CouponRedemption_orderId_couponId_fkey")
+  customer              Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([couponId, redeemerKeyHash], map: "idx_coupon_redemptions_coupon_redeemer")
+  @@index([couponId, redeemedAt], map: "idx_coupon_redemptions_coupon_date")
+  @@index([customerId], map: "idx_coupon_redemptions_customer")
 }
 
 /// Order Items table

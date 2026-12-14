@@ -133,44 +133,117 @@ export function AnalyticsDashboard() {
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [data, setData] = useState<AnalyticsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const requestKey = JSON.stringify([dateRange, customStart, customEnd, refreshVersion]);
+  const invalidCustomRange = dateRange === "custom" && (!customStart || !customEnd);
+  const loading = !invalidCustomRange && completedRequestKey !== requestKey;
+  const error = invalidCustomRange
+    ? "Please select both start and end dates for custom range."
+    : requestError?.key === requestKey
+      ? requestError.message
+      : null;
 
-  const fetchAnalytics = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const params = new URLSearchParams();
-      params.set("range", dateRange);
-      if (dateRange === "custom") {
-        if (!customStart || !customEnd) {
-          setError("Please select both start and end dates for custom range.");
-          setLoading(false);
-          return;
-        }
-        params.set("start", customStart);
-        params.set("end", customEnd);
-      }
-
-      const res = await fetch(`/api/admin/analytics?${params.toString()}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.details || body?.error || `Request failed with status ${res.status}`);
-      }
-
-      const json: AnalyticsData = await res.json();
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load analytics");
-    } finally {
-      setLoading(false);
+  const requestAnalytics = useCallback(async (signal: AbortSignal): Promise<AnalyticsData> => {
+    const params = new URLSearchParams();
+    params.set("range", dateRange);
+    if (dateRange === "custom") {
+      params.set("start", customStart);
+      params.set("end", customEnd);
     }
+
+    const res = await fetch(`/api/admin/analytics?${params.toString()}`, { signal });
+    if (!res.ok) {
+      const body: { details?: string; error?: string } | null = await res.json().catch(() => null);
+      throw new Error(body?.details || body?.error || `Request failed with status ${res.status}`);
+    }
+
+    return await res.json() as AnalyticsData;
   }, [dateRange, customStart, customEnd]);
 
   useEffect(() => {
-    fetchAnalytics();
-  }, [fetchAnalytics]);
+    if (invalidCustomRange) return;
+    const controller = new AbortController();
+    void requestAnalytics(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setData(result);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Failed to load analytics",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestAnalytics, invalidCustomRange, requestKey]);
+
+  const refreshAnalytics = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
+
+  const dateRangeControls = (
+    <div className="flex flex-wrap items-end gap-2 sm:ml-auto">
+      <div className="w-full sm:w-auto">
+        <label htmlFor="analytics-range" className="sr-only">
+          Select date range
+        </label>
+        <Select value={dateRange} onValueChange={(value) => setDateRange(value as DateRange)}>
+          <SelectTrigger id="analytics-range" className="min-h-11 w-full sm:w-45">
+            <Calendar className="mr-2 h-4 w-4" aria-hidden="true" />
+            <SelectValue placeholder="Select range" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="today">Today</SelectItem>
+            <SelectItem value="last7days">Last 7 Days</SelectItem>
+            <SelectItem value="last30days">Last 30 Days</SelectItem>
+            <SelectItem value="custom">Custom</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {dateRange === "custom" && (
+        <>
+          <div className="w-full sm:w-auto">
+            <label htmlFor="analytics-start" className="sr-only">Start date</label>
+            <Input
+              id="analytics-start"
+              type="date"
+              value={customStart}
+              onChange={(event) => setCustomStart(event.target.value)}
+              className="min-h-11 w-full sm:w-auto"
+              aria-label="Start date"
+            />
+          </div>
+          <div className="w-full sm:w-auto">
+            <label htmlFor="analytics-end" className="sr-only">End date</label>
+            <Input
+              id="analytics-end"
+              type="date"
+              value={customEnd}
+              onChange={(event) => setCustomEnd(event.target.value)}
+              className="min-h-11 w-full sm:w-auto"
+              aria-label="End date"
+            />
+          </div>
+        </>
+      )}
+      <Button
+        variant="outline"
+        onClick={refreshAnalytics}
+        disabled={invalidCustomRange}
+        className="min-h-11 gap-1.5"
+        aria-label="Refresh analytics data"
+      >
+        <Loader2 className="h-4 w-4" aria-hidden="true" />
+        Refresh
+      </Button>
+    </div>
+  );
 
   // ── Derived Metrics ───────────────────────────────────────────────────────
 
@@ -192,8 +265,8 @@ export function AnalyticsDashboard() {
     return (
       <section aria-label="Analytics Dashboard">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end">
-          <Skeleton className="h-10 w-48" />
-          <Skeleton className="h-10 w-36" />
+          <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
+          {dateRangeControls}
         </div>
 
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -225,7 +298,8 @@ export function AnalyticsDashboard() {
     return (
       <section aria-label="Analytics Dashboard">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end">
-          <Skeleton className="h-10 w-48" />
+          <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
+          {dateRangeControls}
         </div>
         <Card className="border-destructive/50">
           <CardContent className="flex flex-col items-center justify-center gap-3 p-8 text-center">
@@ -233,8 +307,9 @@ export function AnalyticsDashboard() {
             <p className="text-sm text-muted-foreground">{error ?? "No data available"}</p>
             <Button
               variant="outline"
-              onClick={fetchAnalytics}
-              className="min-h-[44px]"
+              onClick={refreshAnalytics}
+              disabled={invalidCustomRange}
+              className="min-h-11"
               aria-label="Retry loading analytics"
             >
               <Loader2 className="mr-2 h-4 w-4" />
@@ -253,70 +328,7 @@ export function AnalyticsDashboard() {
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end">
         <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
 
-        {/* Date Range Picker */}
-        <div className="flex flex-wrap items-end gap-2 sm:ml-auto">
-          <div className="w-full sm:w-auto">
-            <label htmlFor="analytics-range" className="sr-only">
-              Select date range
-            </label>
-            <Select
-              value={dateRange}
-              onValueChange={(v) => setDateRange(v as DateRange)}
-            >
-              <SelectTrigger id="analytics-range" className="min-h-[44px] w-full sm:w-[180px]">
-                <Calendar className="mr-2 h-4 w-4" aria-hidden="true" />
-                <SelectValue placeholder="Select range" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="today">Today</SelectItem>
-                <SelectItem value="last7days">Last 7 Days</SelectItem>
-                <SelectItem value="last30days">Last 30 Days</SelectItem>
-                <SelectItem value="custom">Custom</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {dateRange === "custom" && (
-            <>
-              <div className="w-full sm:w-auto">
-                <label htmlFor="analytics-start" className="sr-only">
-                  Start date
-                </label>
-                <Input
-                  id="analytics-start"
-                  type="date"
-                  value={customStart}
-                  onChange={(e) => setCustomStart(e.target.value)}
-                  className="min-h-[44px] w-full sm:w-auto"
-                  aria-label="Start date"
-                />
-              </div>
-              <div className="w-full sm:w-auto">
-                <label htmlFor="analytics-end" className="sr-only">
-                  End date
-                </label>
-                <Input
-                  id="analytics-end"
-                  type="date"
-                  value={customEnd}
-                  onChange={(e) => setCustomEnd(e.target.value)}
-                  className="min-h-[44px] w-full sm:w-auto"
-                  aria-label="End date"
-                />
-              </div>
-            </>
-          )}
-
-          <Button
-            variant="outline"
-            onClick={fetchAnalytics}
-            className="min-h-[44px] gap-1.5"
-            aria-label="Refresh analytics data"
-          >
-            <Loader2 className="h-4 w-4" aria-hidden="true" />
-            Refresh
-          </Button>
-        </div>
+        {dateRangeControls}
       </div>
 
       {/* ── KPI Section ─────────────────────────────────────────────────────── */}

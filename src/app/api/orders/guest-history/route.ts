@@ -61,12 +61,20 @@ export async function GET(request: NextRequest) {
       orders: orders.map((order) => ({
         ...order,
         itemCount: order.orderItems.reduce((sum, item) => sum + item.quantity, 0),
-        orderItems: order.orderItems.map((item) => ({
-          variantSnapshot: item.variantSnapshot ?? null,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          lineTotal: item.unitPrice * item.quantity,
-        })),
+        orderItems: order.orderItems.map((item) => {
+          const snapshot = item.variantSnapshot as {
+            pricing?: { lineTotalMinor?: number };
+          } | null;
+          const savedLineTotal = snapshot?.pricing?.lineTotalMinor;
+          return {
+            variantSnapshot: item.variantSnapshot ?? null,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            lineTotal: typeof savedLineTotal === "number"
+              ? savedLineTotal / 100
+              : Number((item.unitPrice * item.quantity).toFixed(2)),
+          };
+        }),
       })),
     });
   } catch (error) {

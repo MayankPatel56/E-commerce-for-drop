@@ -49,32 +49,46 @@ function formatPrice(price: number): string {
 export function CustomerWishlist({ onNavigate }: CustomerWishlistProps) {
   const { addItem } = useCart();
   const [items, setItems] = useState<WishlistProduct[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [removingId, setRemovingId] = useState<number | null>(null);
+  const requestKey = String(refreshVersion);
+  const loading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
-  const fetchWishlist = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await fetch("/api/customer/wishlist");
-      if (!res.ok) {
-        throw new Error("Failed to fetch wishlist");
-      }
-      const data: WishlistProduct[] = await res.json();
-      setItems(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong"
-      );
-    } finally {
-      setLoading(false);
+  const requestWishlist = useCallback(async (signal: AbortSignal): Promise<WishlistProduct[]> => {
+    const res = await fetch("/api/customer/wishlist", { signal });
+    if (!res.ok) {
+      throw new Error("Failed to fetch wishlist");
     }
+    const data: WishlistProduct[] = await res.json();
+    return data;
   }, []);
 
   useEffect(() => {
-    fetchWishlist();
-  }, [fetchWishlist]);
+    const controller = new AbortController();
+    void requestWishlist(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setItems(result);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Something went wrong",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestWishlist, requestKey]);
+
+  const refreshWishlist = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   const handleRemove = async (productId: number) => {
     const previousItems = [...items];
@@ -134,7 +148,7 @@ export function CustomerWishlist({ onNavigate }: CustomerWishlistProps) {
         <Card>
           <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
             <p className="text-muted-foreground">{error}</p>
-            <Button variant="outline" onClick={fetchWishlist} className="min-h-[44px]">
+            <Button variant="outline" onClick={refreshWishlist} className="min-h-[44px]">
               Try Again
             </Button>
           </CardContent>

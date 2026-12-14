@@ -29,9 +29,11 @@ interface OrderItem {
     variantType?: string;
     variantValue?: string;
     productName?: string;
+    pricing?: { bundleLabel?: string | null };
   } | null;
   quantity: number;
   unitPrice: number;
+  lineTotal?: number;
 }
 
 interface Order {
@@ -74,31 +76,49 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function CustomerOrders({ onNavigate }: CustomerOrdersProps) {
   const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const limit = 10;
+  const requestKey = `${page}:${refreshVersion}`;
+  const loading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
-  const fetchOrders = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const res = await fetch(`/api/customer/orders?page=${page}&limit=${limit}`);
-      if (!res.ok) throw new Error("Failed to fetch orders");
-      const data = await res.json();
-      setOrders(data.orders ?? []);
-      setTotalPages(data.totalPages ?? 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-    } finally {
-      setLoading(false);
-    }
+  const requestOrders = useCallback(async (
+    signal: AbortSignal
+  ): Promise<{ orders?: Order[]; totalPages?: number }> => {
+    const res = await fetch(`/api/customer/orders?page=${page}&limit=${limit}`, { signal });
+    if (!res.ok) throw new Error("Failed to fetch orders");
+    const data: { orders?: Order[]; totalPages?: number } = await res.json();
+    return data;
   }, [page]);
 
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+    const controller = new AbortController();
+    void requestOrders(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setOrders(result.orders ?? []);
+        setTotalPages(result.totalPages ?? 1);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Something went wrong",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestOrders, requestKey]);
+
+  const refreshOrders = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   if (loading) {
     return (
@@ -131,7 +151,7 @@ export function CustomerOrders({ onNavigate }: CustomerOrdersProps) {
           <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
             <AlertCircle className="h-10 w-10 text-muted-foreground" />
             <p className="text-muted-foreground">{error}</p>
-            <Button variant="outline" onClick={fetchOrders} className="min-h-[44px]">
+            <Button variant="outline" onClick={refreshOrders} className="min-h-11">
               Try Again
             </Button>
           </CardContent>
@@ -162,7 +182,7 @@ export function CustomerOrders({ onNavigate }: CustomerOrdersProps) {
             <p className="text-sm text-muted-foreground">
               When you place orders, they will appear here.
             </p>
-            <Button onClick={() => onNavigate?.("shop")} className="mt-2 min-h-[44px]">
+            <Button onClick={() => onNavigate?.("shop")} className="mt-2 min-h-11">
               Start Shopping
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
@@ -208,8 +228,13 @@ export function CustomerOrders({ onNavigate }: CustomerOrdersProps) {
                           ? ` — ${item.variantSnapshot.variantType ?? ""}: ${item.variantSnapshot.variantValue}`
                           : ""}
                         {" "}× {item.quantity}
+                        {item.variantSnapshot?.pricing?.bundleLabel && (
+                          <span className="block text-xs text-green-700 dark:text-green-400">
+                            {item.variantSnapshot.pricing.bundleLabel}
+                          </span>
+                        )}
                       </span>
-                      <span>{formatPrice(item.unitPrice * item.quantity)}</span>
+                      <span>{formatPrice(item.lineTotal ?? item.unitPrice * item.quantity)}</span>
                     </div>
                   ))}
                 </div>
@@ -227,7 +252,7 @@ export function CustomerOrders({ onNavigate }: CustomerOrdersProps) {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="min-h-[44px] min-w-[44px]"
+                  className="min-h-11 min-w-11"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   aria-label="Previous page"
@@ -237,7 +262,7 @@ export function CustomerOrders({ onNavigate }: CustomerOrdersProps) {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="min-h-[44px] min-w-[44px]"
+                  className="min-h-11 min-w-11"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                   aria-label="Next page"

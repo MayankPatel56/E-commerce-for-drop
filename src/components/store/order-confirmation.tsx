@@ -39,7 +39,7 @@ export function OrderConfirmation({
   // Track Purchase event on mount
   useEffect(() => {
     if (orderTotal > 0 && orderItems.length > 0) {
-      const eventId = `${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+      const eventId = `purchase-${orderNumber}`;
       trackPurchase({
         content_ids: orderItems.map((item) => String(item.variantId)),
         content_type: "product",
@@ -48,6 +48,7 @@ export function OrderConfirmation({
         currency: "INR",
         num_items: orderItems.reduce((sum, item) => sum + item.quantity, 0),
         event_id: eventId,
+        transaction_id: orderNumber,
       });
     }
   }, [orderNumber, orderTotal, orderItems]);
@@ -102,6 +103,20 @@ export function OrderConfirmation({
                 </p>
               </div>
             </div>
+
+            {orderTotal > 0 && (
+              <div className="flex w-full items-center justify-between rounded-md border bg-background px-4 py-3">
+                <p className="text-sm text-muted-foreground">Order Total</p>
+                <p className="text-lg font-bold">
+                  {new Intl.NumberFormat("en-IN", {
+                    style: "currency",
+                    currency: "INR",
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  }).format(orderTotal)}
+                </p>
+              </div>
+            )}
 
             {/* Info message */}
             <div className="text-center">

@@ -225,11 +225,15 @@ export function AdminReviewsTable({ onRefresh }: AdminReviewsTableProps) {
   const [page, setPage] = useState(1);
 
   const [data, setData] = useState<ReviewsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   const [moderating, setModerating] = useState<number | null>(null); // review id currently being actioned
   const [isPendingTransition, startTransition] = useTransition();
+  const requestKey = JSON.stringify([activeTab, page, debouncedSearch, refreshVersion]);
+  const loading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
   // -- Debounced search -------------------------------------------------------
   useEffect(() => {
@@ -241,37 +245,44 @@ export function AdminReviewsTable({ onRefresh }: AdminReviewsTableProps) {
   }, [searchTerm]);
 
   // -- Fetch reviews ----------------------------------------------------------
-  const fetchReviews = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        status: activeTab,
-        page: String(page),
-        limit: String(PAGE_LIMIT),
-      });
-      if (debouncedSearch) params.set("search", debouncedSearch);
+  const requestReviews = useCallback(async (signal: AbortSignal): Promise<ReviewsResponse> => {
+    const params = new URLSearchParams({
+      status: activeTab,
+      page: String(page),
+      limit: String(PAGE_LIMIT),
+    });
+    if (debouncedSearch) params.set("search", debouncedSearch);
 
-      const res = await fetch(`/api/admin/reviews?${params}`);
-      if (!res.ok) throw new Error(`Failed to fetch reviews (${res.status})`);
-      const json: ReviewsResponse = await res.json();
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
+    const res = await fetch(`/api/admin/reviews?${params}`, { signal });
+    if (!res.ok) throw new Error(`Failed to fetch reviews (${res.status})`);
+    const data: ReviewsResponse = await res.json();
+    return data;
   }, [activeTab, page, debouncedSearch]);
 
   useEffect(() => {
-    fetchReviews();
-  }, [fetchReviews]);
+    const controller = new AbortController();
+    void requestReviews(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setData(result);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setData(null);
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Something went wrong",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestReviews, requestKey]);
 
-  // -- Reset page when tab changes --------------------------------------------
-  useEffect(() => {
-    setPage(1);
-  }, [activeTab]);
+  const refreshReviews = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   // -- Moderate action --------------------------------------------------------
   const handleModerate = async (reviewId: number, action: ModerateAction) => {
@@ -291,10 +302,13 @@ export function AdminReviewsTable({ onRefresh }: AdminReviewsTableProps) {
       });
       if (!res.ok) throw new Error(`Moderation failed (${res.status})`);
       // Refresh data
-      await fetchReviews();
+      refreshReviews();
       onRefresh?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Action failed");
+      setRequestError({
+        key: requestKey,
+        message: err instanceof Error ? err.message : "Action failed",
+      });
     } finally {
       setModerating(null);
     }
@@ -347,7 +361,7 @@ export function AdminReviewsTable({ onRefresh }: AdminReviewsTableProps) {
       {/* ---- Header with title ---- */}
       <CardHeader className="pb-0 flex flex-row items-center justify-between">
         <CardTitle className="text-xl">Review Management</CardTitle>
-       <AddReviewDialog onCreated={fetchReviews} />
+       <AddReviewDialog onCreated={refreshReviews} />
       </CardHeader>
 
       <CardContent className="space-y-4">
@@ -362,7 +376,7 @@ export function AdminReviewsTable({ onRefresh }: AdminReviewsTableProps) {
                 key={tab.value}
                 variant={isActive ? "default" : "outline"}
                 size="sm"
-                onClick={() => startTransition(() => setActiveTab(tab.value))}
+                onClick={() => startTransition(() => { setActiveTab(tab.value); setPage(1); })}
                 disabled={isPendingTransition}
                 className="gap-1.5"
               >
@@ -370,7 +384,7 @@ export function AdminReviewsTable({ onRefresh }: AdminReviewsTableProps) {
                 {count !== undefined && (
                   <Badge
                     variant={isActive ? "secondary" : "outline"}
-                    className="ml-1 h-5 min-w-[20px] px-1.5 text-[10px] font-semibold leading-none"
+                    className="ml-1 h-5 min-w-5 px-1.5 text-[10px] font-semibold leading-none"
                   >
                     {count}
                   </Badge>
@@ -405,12 +419,12 @@ export function AdminReviewsTable({ onRefresh }: AdminReviewsTableProps) {
               <TableRow>
                 <TableHead>Customer</TableHead>
                 <TableHead>Product</TableHead>
-                <TableHead className="w-[100px]">Rating</TableHead>
-                <TableHead className="w-[160px]">Title</TableHead>
+                <TableHead className="w-25">Rating</TableHead>
+                <TableHead className="w-40">Title</TableHead>
                 <TableHead className="hidden md:table-cell">Comment</TableHead>
-                <TableHead className="w-[100px]">Status</TableHead>
-                <TableHead className="w-[100px]">Date</TableHead>
-                <TableHead className="w-[180px] text-right">Actions</TableHead>
+                <TableHead className="w-25">Status</TableHead>
+                <TableHead className="w-25">Date</TableHead>
+                <TableHead className="w-45 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

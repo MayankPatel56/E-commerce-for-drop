@@ -18,8 +18,12 @@ export function initMetaPixel(): void {
   if ((window as any).fbqLoaded) return;
   (window as any).fbqLoaded = true;
 
-  const fbq = (window as any).fbq || function () {
-    (fbq as any).callMethod ? (fbq as any).callMethod.apply(fbq, arguments) : (fbq as any).queue.push(arguments);
+  const fbq = (window as any).fbq || function (...args: any[]) {
+    if ((fbq as any).callMethod) {
+      (fbq as any).callMethod.apply(fbq, args);
+    } else {
+      (fbq as any).queue.push(args);
+    }
   };
 
   if (!(window as any).fbq) {
@@ -54,8 +58,8 @@ export function initGA4(): void {
   if ((window as any).gtagLoaded) return;
   (window as any).gtagLoaded = true;
 
-  const gtag = (window as any).gtag || function () {
-    (gtag as any).queue.push(arguments);
+  const gtag = (window as any).gtag || function (...args: any[]) {
+    (gtag as any).queue.push(args);
   };
 
   if (!(window as any).gtag) {
@@ -200,13 +204,13 @@ export function trackInitiateCheckout(params: MetaPixelEventParams & { event_id?
   });
 }
 
-export function trackPurchase(params: MetaPixelEventParams & { event_id?: string }): void {
-  const { event_id, ...rest } = params;
+export function trackPurchase(params: MetaPixelEventParams & { event_id?: string; transaction_id?: string }): void {
+  const { event_id, transaction_id, ...rest } = params;
   trackMetaPixel("Purchase", rest, event_id);
   trackGA4("purchase", {
     currency: rest.currency || "INR",
     value: rest.value,
-    transaction_id: rest.content_ids?.[0],
+    transaction_id: transaction_id ?? event_id,
     items: rest.content_ids?.map((id, idx) => ({
       item_id: id,
       item_name: rest.content_name || "",

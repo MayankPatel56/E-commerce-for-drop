@@ -24,7 +24,7 @@ export function ProductJsonLd({ product, siteUrl }: ProductJsonLdProps) {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
-    image: images.length > 0 ? images : [`${siteUrl}/logo.png`],
+    image: images.length > 0 ? images : [`${siteUrl}/indicore-logo.png`],
     description:
       product.seoDescription ||
       product.description ||

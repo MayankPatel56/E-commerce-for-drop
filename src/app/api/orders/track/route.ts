@@ -87,12 +87,20 @@ export async function GET(request: NextRequest) {
       createdAt: order.createdAt,
       updatedAt: order.updatedAt,
       shippingAddress: address,
-      items: order.orderItems.map((item) => ({
-        variantSnapshot: item.variantSnapshot ?? null,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        lineTotal: item.unitPrice * item.quantity,
-      })),
+      items: order.orderItems.map((item) => {
+        const snapshot = item.variantSnapshot as {
+          pricing?: { lineTotalMinor?: number };
+        } | null;
+        const savedLineTotal = snapshot?.pricing?.lineTotalMinor;
+        return {
+          variantSnapshot: item.variantSnapshot ?? null,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineTotal: typeof savedLineTotal === "number"
+            ? savedLineTotal / 100
+            : Number((item.unitPrice * item.quantity).toFixed(2)),
+        };
+      }),
     });
   } catch (error) {
     console.error("GET /api/orders/track error:", error);

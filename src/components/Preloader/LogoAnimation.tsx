@@ -61,7 +61,7 @@ export default function LogoAnimation({ reducedMotion }: LogoAnimationProps) {
           }}
         >
           <img
-            src="/logo.png"
+            src="/indicore-logo.png"
             alt="Indicore Originals Logo"
             className="w-12 h-12 object-contain"
           />

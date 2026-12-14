@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { motion } from "framer-motion";
 import { Separator } from "@/components/ui/separator";
 import { useStoreNavigate } from "@/hooks/useStoreNavigate";
@@ -75,13 +75,7 @@ export function StoreFooter({ footer }: StoreFooterProps) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <Image
-              src="/logo.png"
-              alt="Indicore Originals"
-              width={343}
-              height={120}
-              className="h-8 w-auto object-contain"
-            />
+            <BrandLogo variant="footer" />
             <p className="text-xs text-white/50 leading-relaxed max-w-xs">
               Curated original products crafted with quality and care. Discover
               unique items that stand out from the crowd.

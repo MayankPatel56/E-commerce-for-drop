@@ -46,7 +46,7 @@ export async function generateMetadata(): Promise<Metadata> {
     ? ogImageUrl.startsWith("http")
       ? ogImageUrl
       : `${SITE_URL}${ogImageUrl}`
-    : `${SITE_URL}/logo.png`;
+    : `${SITE_URL}/indicore-logo.png`;
 
   return {
     title,
@@ -234,7 +234,6 @@ async function fetchSimpleHomepageData(): Promise<SimpleHomepageData> {
 export default async function HomePage() {
   const data = await fetchSimpleHomepageData();
   if (process.env.NEXT_PUBLIC_DEBUG_HOMEPAGE === "1") {
-    // eslint-disable-next-line no-console
     console.log("[homepage] featuredProducts:", JSON.stringify(data.featuredProducts));
   }
 

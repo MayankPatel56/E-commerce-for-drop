@@ -482,31 +482,45 @@ function SocialLinksGroup({
 export function SettingsManager() {
   const [settings, setSettings] = useState<SettingsKV>({});
   const [settingsVersion, setSettingsVersion] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<{ key: string; message: string } | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [isSavingKey, setIsSavingKey] = useState<string | null>(null);
+  const requestKey = String(refreshVersion);
+  const isLoading = completedRequestKey !== requestKey;
+  const error = requestError?.key === requestKey ? requestError.message : null;
 
-  const fetchSettings = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/admin/settings");
-      if (!res.ok) throw new Error("Failed to fetch settings");
-      const data = await res.json();
-      setSettings(data.settings || {});
-      setSettingsVersion((v) => v + 1);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load settings"
-      );
-    } finally {
-      setIsLoading(false);
-    }
+  const requestSettings = useCallback(async (signal: AbortSignal): Promise<SettingsKV> => {
+    const res = await fetch("/api/admin/settings", { signal });
+    if (!res.ok) throw new Error("Failed to fetch settings");
+    const data: { settings?: SettingsKV } = await res.json();
+    return data.settings || {};
   }, []);
 
   useEffect(() => {
-    fetchSettings();
-  }, [fetchSettings]);
+    const controller = new AbortController();
+    void requestSettings(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setSettings(result);
+        setSettingsVersion((version) => version + 1);
+        setRequestError(null);
+        setCompletedRequestKey(requestKey);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setRequestError({
+          key: requestKey,
+          message: err instanceof Error ? err.message : "Failed to load settings",
+        });
+        setCompletedRequestKey(requestKey);
+      });
+    return () => controller.abort();
+  }, [requestSettings, requestKey]);
+
+  const refreshSettings = useCallback(() => {
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   const handleSave = async (key: string, value: unknown) => {
     setIsSavingKey(key);
@@ -523,7 +537,7 @@ export function SettingsManager() {
       }
 
       toast.success("Setting saved successfully");
-      fetchSettings();
+      refreshSettings();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to save setting"
@@ -571,7 +585,7 @@ export function SettingsManager() {
         <AlertCircle className="h-12 w-12 text-destructive/50 mb-4" />
         <h3 className="text-lg font-medium">Failed to load settings</h3>
         <p className="text-sm text-muted-foreground mt-1">{error}</p>
-        <Button onClick={fetchSettings} className="mt-4 min-h-11">
+        <Button onClick={refreshSettings} className="mt-4 min-h-11">
           Try Again
         </Button>
       </div>

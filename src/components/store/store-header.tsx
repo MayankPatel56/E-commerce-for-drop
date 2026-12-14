@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -115,13 +115,7 @@ function MobileNav({
       <SheetHeader className="border-b border-white/10 px-4 py-3 sm:px-6 sm:py-4">
         <div className="flex items-center justify-between">
           <SheetTitle className="flex items-center text-white">
-            <Image
-              src="/logo.png"
-              alt="Indicore Originals"
-              width={180}
-              height={50}
-              className="object-contain h-8 sm:h-10 w-auto"
-            />
+            <BrandLogo variant="drawer" />
           </SheetTitle>
           <Button
             variant="ghost"
@@ -362,20 +356,7 @@ export function StoreHeader({
 
     {/* Center: Logo */}
     <div className="flex justify-center">
-      <button
-        type="button"
-        onClick={() => navigate("home")}
-        className="flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-sm"
-      >
-        <Image
-          src="/logo.png"
-          alt="Indicore Originals"
-          width={400}
-          height={174}
-          priority
-          className="h-8 w-auto object-contain"
-        />
-      </button>
+      <BrandLogo variant="mobile-header" asLink onClick={() => navigate("home")} priority />
     </div>
 
     {/* Right: Menu */}
@@ -412,20 +393,7 @@ export function StoreHeader({
   {/* ─────────────────────────────────────────────────────── */}
   <div className="hidden h-16 items-center justify-between gap-2 lg:flex">
     {/* Left: Logo */}
-    <button
-      type="button"
-      onClick={() => navigate("home")}
-      className="flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded-sm"
-    >
-      <Image
-        src="/logo.png"
-        alt="Indicore Originals"
-        width={400}
-        height={174}
-        priority
-        className="h-10 w-auto object-contain"
-      />
-    </button>
+    <BrandLogo variant="header" asLink onClick={() => navigate("home")} priority />
 
     {/* Center: Nav links */}
     <nav className="flex items-center gap-0.5 xl:gap-1" aria-label="Main navigation">

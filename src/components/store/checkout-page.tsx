@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   Loader2,
@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-import { useCart } from "@/context/cart-context";
+import { getCartLineTotal, useCart } from "@/context/cart-context";
 import Image from "next/image";
 import { trackInitiateCheckout } from "@/lib/tracking";
 
@@ -76,10 +76,144 @@ interface CodSettings {
   cod_max: number;
 }
 
+interface PendingOrderAttempt {
+  key: string;
+  fingerprint: string;
+  expectedTotalMinor: number;
+  state: "uncertain" | "retryable";
+}
+
+interface CheckoutCoordinationMessage {
+  type:
+    | "claim"
+    | "busy"
+    | "submission-started"
+    | "submission-finished"
+    | "pending-changed"
+    | "order-completed";
+  ownerId: string;
+  claimantId?: string;
+  orderNumber?: string;
+}
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
+const PENDING_ORDER_STORAGE_KEY = "indicore_pending_order_v1";
+const CHECKOUT_CHANNEL_NAME = "indicore-checkout-coordination-v1";
+const CHECKOUT_LOCK_NAME = "indicore-order-submission-v1";
+const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function formatPrice(price: number): string {
-  return `₹${price.toLocaleString("en-IN")}`;
+  return `₹${price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function createIdempotencyKey(): string {
+  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
+    throw new Error("Secure random generation is unavailable in this browser.");
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+async function fingerprintOrderRequest(value: unknown): Promise<string> {
+  if (typeof crypto === "undefined" || !crypto.subtle) {
+    throw new Error("Secure checkout retry protection is unavailable in this browser.");
+  }
+  const encoded = new TextEncoder().encode(JSON.stringify(value));
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function parsePendingOrderAttempt(stored: string | null): PendingOrderAttempt | null {
+  if (!stored) return null;
+
+  let value: unknown;
+  try {
+    value = JSON.parse(stored);
+  } catch {
+    return null;
+  }
+
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "key" in value &&
+    typeof value.key === "string" &&
+    UUID_V4_REGEX.test(value.key) &&
+    "fingerprint" in value &&
+    typeof value.fingerprint === "string" &&
+    /^[0-9a-f]{64}$/i.test(value.fingerprint) &&
+    "expectedTotalMinor" in value &&
+    typeof value.expectedTotalMinor === "number" &&
+    Number.isSafeInteger(value.expectedTotalMinor) &&
+    value.expectedTotalMinor >= 0 &&
+    "state" in value &&
+    (value.state === "uncertain" || value.state === "retryable")
+  ) {
+    return {
+      key: value.key,
+      fingerprint: value.fingerprint,
+      expectedTotalMinor: value.expectedTotalMinor,
+      state: value.state,
+    };
+  }
+
+  return null;
+}
+
+// Keep the external-store snapshot primitive and stable across renders.
+const PENDING_ORDER_CHANGED_EVENT = "indicore-pending-order-changed";
+
+function getPendingOrderSnapshot(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(PENDING_ORDER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function getPendingOrderServerSnapshot(): null {
+  return null;
+}
+
+function subscribePendingOrder(onChange: () => void): () => void {
+  function handleStorage(event: StorageEvent) {
+    if (event.key === PENDING_ORDER_STORAGE_KEY || event.key === null) {
+      onChange();
+    }
+  }
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(PENDING_ORDER_CHANGED_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(PENDING_ORDER_CHANGED_EVENT, onChange);
+  };
+}
+
+function notifyPendingOrderChanged(): void {
+  window.dispatchEvent(new Event(PENDING_ORDER_CHANGED_EVENT));
+}
+
+// Submission reads remain strict: storage access failures must stop checkout.
+function readPendingOrderAttempt(): PendingOrderAttempt | null {
+  return parsePendingOrderAttempt(window.localStorage.getItem(PENDING_ORDER_STORAGE_KEY));
+}
+
+function savePendingOrderAttempt(attempt: PendingOrderAttempt): void {
+  localStorage.setItem(PENDING_ORDER_STORAGE_KEY, JSON.stringify(attempt));
+  notifyPendingOrderChanged();
+}
+
+function clearPendingOrderAttempt(expectedKey: string): boolean {
+  const current = readPendingOrderAttempt();
+  if (!current || current.key !== expectedKey) return false;
+  localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+  notifyPendingOrderChanged();
+  return true;
 }
 
 const PHONE_REGEX = /^[0-9]{10}$/;
@@ -141,7 +275,7 @@ function validateForm(formData: FormData): FieldErrors {
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) {
-  const { items, cartTotal, totalItems, clearCart, subtotal, bundleDiscount } = useCart();
+  const { items, cartTotal, totalItems, removeQuantities, subtotal, bundleDiscount, applyServerPricing } = useCart();
 
   // COD settings state
   const [codSettings, setCodSettings] = useState<CodSettings | null>(null);
@@ -182,8 +316,83 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
 
   // Submission state
   const [submitting, setSubmitting] = useState(false);
+  const submissionInFlightRef = useRef(false);
+  const coordinatedSubmissionActiveRef = useRef(false);
+  const tabIdRef = useRef(`checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const checkoutChannelRef = useRef<BroadcastChannel | null>(null);
+  const competingClaimIdsRef = useRef(new Set<string>());
+  const activeTabTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const pendingOrderSnapshot = useSyncExternalStore(
+    subscribePendingOrder,
+    getPendingOrderSnapshot,
+    getPendingOrderServerSnapshot
+  );
+  const pendingAttempt = useMemo(
+    () => parsePendingOrderAttempt(pendingOrderSnapshot),
+    [pendingOrderSnapshot]
+  );
+  const [otherTabSubmitting, setOtherTabSubmitting] = useState(false);
+  const [orderCompletedInAnotherTab, setOrderCompletedInAnotherTab] = useState<string | null>(null);
+  const [coordinationWarning, setCoordinationWarning] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [priceUpdateNotice, setPriceUpdateNotice] = useState<string | null>(null);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+
+    const channel = new BroadcastChannel(CHECKOUT_CHANNEL_NAME);
+    checkoutChannelRef.current = channel;
+
+    function setRemoteSubmissionActive(ownerId: string, active: boolean) {
+      const currentTimer = activeTabTimersRef.current.get(ownerId);
+      if (currentTimer) clearTimeout(currentTimer);
+      activeTabTimersRef.current.delete(ownerId);
+
+      if (active) {
+        const timer = setTimeout(() => {
+          activeTabTimersRef.current.delete(ownerId);
+          setOtherTabSubmitting(activeTabTimersRef.current.size > 0);
+        }, 15000);
+        activeTabTimersRef.current.set(ownerId, timer);
+      }
+      setOtherTabSubmitting(activeTabTimersRef.current.size > 0);
+    }
+
+    channel.onmessage = (event: MessageEvent<CheckoutCoordinationMessage>) => {
+      const message = event.data;
+      if (!message || message.ownerId === tabIdRef.current) return;
+
+      if (message.type === "claim") {
+        competingClaimIdsRef.current.add(message.ownerId);
+        if (coordinatedSubmissionActiveRef.current) {
+          channel.postMessage({
+            type: "busy",
+            ownerId: tabIdRef.current,
+            claimantId: message.ownerId,
+          } satisfies CheckoutCoordinationMessage);
+        }
+      } else if (message.type === "busy" && message.claimantId === tabIdRef.current) {
+        competingClaimIdsRef.current.add(message.ownerId);
+        setRemoteSubmissionActive(message.ownerId, true);
+      } else if (message.type === "submission-started") {
+        setRemoteSubmissionActive(message.ownerId, true);
+      } else if (message.type === "submission-finished") {
+        setRemoteSubmissionActive(message.ownerId, false);
+      } else if (message.type === "pending-changed") {
+        notifyPendingOrderChanged();
+      } else if (message.type === "order-completed" && message.orderNumber) {
+        setOrderCompletedInAnotherTab(message.orderNumber);
+      }
+    };
+
+    return () => {
+      for (const timer of activeTabTimersRef.current.values()) clearTimeout(timer);
+      activeTabTimersRef.current.clear();
+      channel.close();
+      checkoutChannelRef.current = null;
+    };
+  }, []);
 
   // ─── Fetch COD Settings ─────────────────────────────────────────────────
 
@@ -263,14 +472,152 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
     return Object.keys(errors).length === 0;
   }, [formData]);
 
-  const canSubmit = isFormValid && !codOutOfRange && !submitting && !codLoading && items.length > 0;
+  const canSubmit = isFormValid && !submitting && !codLoading && items.length > 0;
+  const isPlaceOrderDisabled =
+    !canSubmit || submitting || Boolean(codFetchError) || Boolean(codOutOfRange);
+
+  const persistPendingAttempt = useCallback((attempt: PendingOrderAttempt) => {
+    savePendingOrderAttempt(attempt);
+    checkoutChannelRef.current?.postMessage({
+      type: "pending-changed",
+      ownerId: tabIdRef.current,
+    } satisfies CheckoutCoordinationMessage);
+  }, []);
+
+  const discardPendingAttempt = useCallback((key: string) => {
+    try {
+      if (!clearPendingOrderAttempt(key)) return;
+    } catch (error) {
+      console.error("Could not clear the completed checkout retry key:", error);
+      setSubmitError("The order succeeded, but its local recovery key could not be cleared.");
+      return;
+    }
+    checkoutChannelRef.current?.postMessage({
+      type: "pending-changed",
+      ownerId: tabIdRef.current,
+    } satisfies CheckoutCoordinationMessage);
+  }, []);
+
+  const withCheckoutCoordination = useCallback(async (run: () => Promise<void>) => {
+    const ownerId = tabIdRef.current;
+    const channel = checkoutChannelRef.current;
+    const announce = (type: CheckoutCoordinationMessage["type"]) => {
+      if (channel && checkoutChannelRef.current === channel) {
+        channel.postMessage({ type, ownerId } satisfies CheckoutCoordinationMessage);
+      }
+    };
+
+    const lockManager =
+      typeof navigator !== "undefined" ? navigator.locks : undefined;
+    if (lockManager) {
+      let acquired = false;
+      await lockManager.request(
+        CHECKOUT_LOCK_NAME,
+        { ifAvailable: true },
+        async (lock) => {
+          if (!lock) return;
+          acquired = true;
+          coordinatedSubmissionActiveRef.current = true;
+          announce("submission-started");
+          try {
+            await run();
+          } finally {
+            coordinatedSubmissionActiveRef.current = false;
+            announce("submission-finished");
+          }
+        }
+      );
+      if (!acquired) {
+        setSubmitError("This checkout is being submitted in another tab. Wait for it to finish, then retry here if needed.");
+      }
+      return acquired;
+    }
+
+    if (channel) {
+      competingClaimIdsRef.current.clear();
+      channel.postMessage({ type: "claim", ownerId } satisfies CheckoutCoordinationMessage);
+      await new Promise((resolve) => window.setTimeout(resolve, 125));
+      const competingOwners = [...competingClaimIdsRef.current].sort();
+      if (
+        activeTabTimersRef.current.size > 0 ||
+        competingOwners.some((otherOwner) => otherOwner < ownerId)
+      ) {
+        setSubmitError("This checkout is being submitted in another tab. Wait for it to finish, then retry here if needed.");
+        return false;
+      }
+      coordinatedSubmissionActiveRef.current = true;
+      announce("submission-started");
+      try {
+        await run();
+      } finally {
+        coordinatedSubmissionActiveRef.current = false;
+        announce("submission-finished");
+      }
+      return true;
+    }
+
+    setCoordinationWarning(
+      "This browser cannot coordinate checkout submissions across tabs. Close other checkout tabs before placing an order."
+    );
+    await run();
+    return true;
+  }, []);
+
+  const completeSuccessfulOrder = useCallback(
+    (
+      data: {
+        orderNumber: string;
+        pricing: {
+          finalPayable: number;
+          lines: Array<{
+            variantId: number;
+            productName: string;
+            quantity: number;
+            payable: number;
+            clientLineId?: string;
+          }>;
+        };
+      },
+      key: string,
+      purchasedQuantities?: Array<{ cartLineId: string; quantity: number }>
+    ) => {
+      const orderDetails = {
+        total: data.pricing.finalPayable,
+        items: data.pricing.lines.map((line) => ({
+          variantId: line.variantId,
+          productName: line.productName,
+          quantity: line.quantity,
+          price: line.payable / line.quantity,
+        })),
+      };
+
+      discardPendingAttempt(key);
+      removeQuantities(
+        purchasedQuantities ??
+          data.pricing.lines.flatMap((line) =>
+            line.clientLineId
+              ? [{ cartLineId: line.clientLineId, quantity: line.quantity }]
+              : []
+          )
+      );
+      checkoutChannelRef.current?.postMessage({
+        type: "order-completed",
+        ownerId: tabIdRef.current,
+        orderNumber: data.orderNumber,
+      } satisfies CheckoutCoordinationMessage);
+      onOrderSuccess(data.orderNumber, orderDetails);
+    },
+    [discardPendingAttempt, onOrderSuccess, removeQuantities]
+  );
 
   // ─── Submit Handler ──────────────────────────────────────────────────────
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
+      if (submissionInFlightRef.current) return;
       setSubmitError(null);
+      setPriceUpdateNotice(null);
 
       const errors = validateForm(formData);
       if (Object.keys(errors).length > 0) {
@@ -291,13 +638,23 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
         return;
       }
 
-      if (codOutOfRange) return;
-
+      submissionInFlightRef.current = true;
       setSubmitting(true);
 
+      const runSubmission = async () => {
       try {
-        const body = {
-          email: formData.email.trim(),
+        const cartPayload = items.map((item) => ({
+          variant_id: item.variantId,
+          quantity: item.quantity,
+          bundle_quantity: item.bundleQuantity ?? null,
+          client_line_id: item.cartLineId,
+        }));
+        const submittedCartQuantities = items.map((item) => ({
+          cartLineId: item.cartLineId,
+          quantity: item.quantity,
+        }));
+        const baseBody = {
+          email: formData.email.trim().toLowerCase(),
           name: formData.name.trim(),
           phone: formData.phone.trim(),
           address: {
@@ -306,22 +663,208 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
             state: formData.state.trim(),
             pincode: formData.pincode.trim(),
           },
-          cart: items.map((item) => ({
-            variant_id: item.variantId,
-            quantity: item.quantity,
-          })),
+          cart: cartPayload,
           consent: formData.consent,
         };
 
+        const previousAttempt = readPendingOrderAttempt();
+        let body: typeof baseBody & { expected_total_minor: number };
+        let idempotencyKey: string;
+        let requestFingerprint: string;
+
+        if (previousAttempt?.state === "uncertain") {
+          body = {
+            ...baseBody,
+            expected_total_minor: previousAttempt.expectedTotalMinor,
+          };
+          requestFingerprint = await fingerprintOrderRequest({
+            ...body,
+            cart: [...body.cart].sort((left, right) =>
+              left.client_line_id.localeCompare(right.client_line_id) ||
+              left.variant_id - right.variant_id ||
+              left.quantity - right.quantity ||
+              (left.bundle_quantity ?? 0) - (right.bundle_quantity ?? 0)
+            ),
+          });
+          if (requestFingerprint !== previousAttempt.fingerprint) {
+            setSubmitError(
+              "A previous order attempt may still be processing. Restore the same cart and delivery details, then retry to resolve it before changing this order."
+            );
+            return;
+          }
+          idempotencyKey = previousAttempt.key;
+        } else {
+          const validationResponse = await fetch("/api/orders/validate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cart: cartPayload }),
+          });
+          const validation = await validationResponse.json();
+
+          if (validation.pricing?.lines) {
+            const serverLines = validation.pricing.lines as Array<{
+              clientLineId: string;
+              unitPrice: number;
+              regularUnitPrice: number;
+              payableMinor: number;
+              bundleDiscount: number;
+              bundleQuantity: number | null;
+              bundleLabel: string | null;
+              stockAvailable: number;
+            }>;
+            applyServerPricing(serverLines.map((line) => ({
+              cartLineId: line.clientLineId,
+              price: line.unitPrice,
+              originalPrice: line.regularUnitPrice,
+              payableMinor: line.payableMinor,
+              bundleDiscount: line.bundleDiscount,
+              bundleQuantity: line.bundleQuantity,
+              bundleLabel: line.bundleLabel,
+              stockAvailable: line.stockAvailable,
+            })));
+
+            const serverTotalMinor = validation.pricing.finalPayableMinor as number;
+            if (serverTotalMinor !== Math.round((cartTotal + Number.EPSILON) * 100)) {
+              setPriceUpdateNotice(
+                "The server updated one or more prices. Review the revised cart total, then select Place Order again to confirm."
+              );
+              return;
+            }
+          }
+
+          if (!validationResponse.ok) {
+            setSubmitError(validation.error || "Your cart could not be validated. Please review it and try again.");
+            return;
+          }
+
+          body = {
+            ...baseBody,
+            expected_total_minor: validation.pricing.finalPayableMinor,
+          };
+          requestFingerprint = await fingerprintOrderRequest({
+            ...body,
+            cart: [...body.cart].sort((left, right) =>
+              left.client_line_id.localeCompare(right.client_line_id) ||
+              left.variant_id - right.variant_id ||
+              left.quantity - right.quantity ||
+              (left.bundle_quantity ?? 0) - (right.bundle_quantity ?? 0)
+            ),
+          });
+          const latestAttempt = readPendingOrderAttempt();
+          if (
+            latestAttempt?.state === "uncertain" &&
+            latestAttempt.fingerprint !== requestFingerprint
+          ) {
+            setSubmitError(
+              "Another checkout attempt may still be processing. Resolve that attempt before changing this order."
+            );
+            return;
+          }
+          idempotencyKey =
+            latestAttempt &&
+            latestAttempt.fingerprint === requestFingerprint
+              ? latestAttempt.key
+              : createIdempotencyKey();
+        }
+
+        const pendingBeforeWrite = readPendingOrderAttempt();
+        if (
+          pendingBeforeWrite?.state === "uncertain" &&
+          (pendingBeforeWrite.key !== idempotencyKey ||
+            pendingBeforeWrite.fingerprint !== requestFingerprint)
+        ) {
+          setSubmitError(
+            "A different checkout attempt became pending in another tab. No order request was sent; recover that attempt first."
+          );
+          return;
+        }
+
+        persistPendingAttempt({
+          key: idempotencyKey,
+          fingerprint: requestFingerprint,
+          expectedTotalMinor: body.expected_total_minor,
+          state: "uncertain",
+        });
+
+        const currentAttempt = readPendingOrderAttempt();
+        if (
+          !currentAttempt ||
+          currentAttempt.key !== idempotencyKey ||
+          currentAttempt.fingerprint !== requestFingerprint
+        ) {
+          setSubmitError(
+            "The pending checkout changed in another tab. No order request was sent; refresh checkout and recover the active attempt."
+          );
+          return;
+        }
+
         const res = await fetch("/api/orders", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-idempotency-key": idempotencyKey,
+          },
           body: JSON.stringify(body),
         });
 
         const data = await res.json();
 
+        if (res.status === 409 && data.code === "PRICE_CHANGED" && data.pricing?.lines) {
+          persistPendingAttempt({
+            key: idempotencyKey,
+            fingerprint: requestFingerprint,
+            expectedTotalMinor: body.expected_total_minor,
+            state: "retryable",
+          });
+          const serverLines = data.pricing.lines as Array<{
+            clientLineId: string;
+            unitPrice: number;
+            regularUnitPrice: number;
+            payableMinor: number;
+            bundleDiscount: number;
+            bundleQuantity: number | null;
+            bundleLabel: string | null;
+            stockAvailable: number;
+          }>;
+          applyServerPricing(serverLines.map((line) => ({
+            cartLineId: line.clientLineId,
+            price: line.unitPrice,
+            originalPrice: line.regularUnitPrice,
+            payableMinor: line.payableMinor,
+            bundleDiscount: line.bundleDiscount,
+            bundleQuantity: line.bundleQuantity,
+            bundleLabel: line.bundleLabel,
+            stockAvailable: line.stockAvailable,
+          })));
+          setPriceUpdateNotice(
+            "Prices changed while placing the order. Review the revised cart total, then select Place Order again to confirm."
+          );
+          return;
+        }
+
+        if (res.status === 409 && data.code === "IDEMPOTENCY_SCOPE_MISMATCH") {
+          setSubmitError(
+            "The previous order attempt could not be verified for this checkout identity. Sign in with the same account or contact support before trying again."
+          );
+          return;
+        }
+
+        if (res.status === 409 && data.code === "IDEMPOTENCY_CONFLICT") {
+          setSubmitError(
+            "This checkout key is associated with a different order request. Do not submit changed details; contact support to resolve the previous attempt."
+          );
+          return;
+        }
+
         if (!res.ok) {
+          if (res.status < 500) {
+            persistPendingAttempt({
+              key: idempotencyKey,
+              fingerprint: requestFingerprint,
+              expectedTotalMinor: body.expected_total_minor,
+              state: "retryable",
+            });
+          }
           if (res.status === 400 && data.details) {
             const apiErrors: FieldErrors = {};
             const details = data.details as Record<string, string[]>;
@@ -382,31 +925,119 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
           return;
         }
 
-        // Prepare order details for tracking
-        const orderDetails = {
-          total: cartTotal,
-          items: items.map((item) => ({
-            variantId: item.variantId,
-            productName: item.productName,
-            quantity: item.quantity,
-            price: item.price,
-          })),
-        };
+        if (
+          data.success !== true ||
+          typeof data.orderNumber !== "string" ||
+          typeof data.pricing?.finalPayable !== "number" ||
+          !Array.isArray(data.pricing?.lines)
+        ) {
+          throw new Error("The order response could not be confirmed.");
+        }
 
-        clearCart();
-        onOrderSuccess(data.orderNumber, orderDetails);
+        // Prepare order details for tracking
+        completeSuccessfulOrder(data, idempotencyKey, submittedCartQuantities);
+      } catch (error) {
+        if (
+          error instanceof DOMException &&
+          (error.name === "SecurityError" || error.name === "QuotaExceededError")
+        ) {
+          setSubmitError(
+            "Browser security settings prevented checkout retry protection. Enable local storage and try again."
+          );
+        } else if (error instanceof Error && error.message.startsWith("Secure ")) {
+          setSubmitError(error.message);
+        } else {
+          setSubmitError("Network error. Please check your connection and try again.");
+        }
+      }
+      };
+
+      try {
+        await withCheckoutCoordination(runSubmission);
       } catch {
-        setSubmitError("Network error. Please check your connection and try again.");
+        setSubmitError("Checkout coordination failed. Keep this attempt and retry with the same checkout details.");
       } finally {
+        coordinatedSubmissionActiveRef.current = false;
+        submissionInFlightRef.current = false;
         setSubmitting(false);
       }
     },
-    [formData, items, codOutOfRange, clearCart, onOrderSuccess]
+    [
+      formData,
+      items,
+      cartTotal,
+      applyServerPricing,
+      persistPendingAttempt,
+      completeSuccessfulOrder,
+      withCheckoutCoordination,
+    ]
   );
+
+  const handleRecoverOrder = useCallback(async () => {
+    if (submissionInFlightRef.current) return;
+    const emailError = validateField("email", formData.email);
+    if (emailError) {
+      setTouched((previous) => ({ ...previous, email: true }));
+      setFieldErrors((previous) => ({ ...previous, email: emailError }));
+      setSubmitError("Enter the email used for the pending checkout to recover its status.");
+      return;
+    }
+
+    submissionInFlightRef.current = true;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await withCheckoutCoordination(async () => {
+        const attempt = readPendingOrderAttempt();
+        if (!attempt || attempt.state !== "uncertain") {
+          setSubmitError("There is no uncertain checkout attempt available to recover.");
+          return;
+        }
+
+        const res = await fetch("/api/orders/recover", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-idempotency-key": attempt.key,
+          },
+          body: JSON.stringify({
+            email: formData.email.trim().toLowerCase(),
+            fingerprint: attempt.fingerprint,
+          }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          setSubmitError(
+            `${data.error || "The order status could not be confirmed."} Your pending key is preserved; do not start a changed checkout.`
+          );
+          return;
+        }
+        if (
+          data.success !== true ||
+          typeof data.orderNumber !== "string" ||
+          typeof data.pricing?.finalPayable !== "number" ||
+          !Array.isArray(data.pricing?.lines)
+        ) {
+          throw new Error("The recovered order response could not be confirmed.");
+        }
+
+        completeSuccessfulOrder(data, attempt.key);
+      });
+    } catch {
+      setSubmitError(
+        "Recovery could not reach the server. The original checkout key is preserved; retry recovery or restore the original checkout details."
+      );
+    } finally {
+      coordinatedSubmissionActiveRef.current = false;
+      submissionInFlightRef.current = false;
+      setSubmitting(false);
+    }
+  }, [formData.email, completeSuccessfulOrder, withCheckoutCoordination]);
 
   // ─── Render: Empty Cart ──────────────────────────────────────────────────
 
-  if (items.length === 0) {
+  if (items.length === 0 && !pendingAttempt) {
     return (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -420,18 +1051,30 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
               <ShoppingBag className="size-20 text-muted-foreground/30 relative" />
             </div>
             <div className="text-center space-y-2">
-              <p className="text-2xl font-semibold">Your cart is empty</p>
+              <p className="text-2xl font-semibold">
+                {orderCompletedInAnotherTab ? "Order completed in another tab" : "Your cart is empty"}
+              </p>
               <p className="text-muted-foreground">
-                Looks like you haven't added any items yet.
+                {orderCompletedInAnotherTab
+                  ? `Order ${orderCompletedInAnotherTab} was placed successfully.`
+                  : "Looks like you haven't added any items yet."}
               </p>
             </div>
             <Button
               variant="default"
               className="min-h-12 px-8 rounded-full shadow-lg shadow-primary/20"
-              onClick={() => onNavigate("home")}
+              onClick={() =>
+                orderCompletedInAnotherTab
+                  ? onNavigate("order-confirmation", { orderNumber: orderCompletedInAnotherTab })
+                  : onNavigate("home")
+              }
             >
-              <ArrowLeft className="size-4 mr-2" />
-              Continue Shopping
+              {orderCompletedInAnotherTab ? "View Order Confirmation" : (
+                <>
+                  <ArrowLeft className="size-4 mr-2" />
+                  Continue Shopping
+                </>
+              )}
             </Button>
           </CardContent>
         </Card>
@@ -445,7 +1088,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8"
+      className="max-w-6xl mx-auto w-full px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pt-8 sm:pb-[calc(7rem+env(safe-area-inset-bottom,0px))] lg:px-8 md:pb-8"
     >
       <Button
         variant="ghost"
@@ -467,6 +1110,40 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
           Complete your order with cash on delivery
         </p>
       </div>
+
+      {pendingAttempt?.state === "uncertain" && (
+        <Alert className="mb-6 border-amber-500/50 bg-amber-50/60 dark:bg-amber-950/20">
+          <AlertCircle className="size-4" />
+          <AlertTitle>Order status needs confirmation</AlertTitle>
+          <AlertDescription>
+            A previous submission may have completed. Enter the same checkout email and use the recovery button below before changing the cart or placing another order. If the status remains unavailable, restore the original checkout details and retry the same submission; the original key is retained.
+          </AlertDescription>
+        </Alert>
+      )}
+      {otherTabSubmitting && (
+        <Alert className="mb-6">
+          <Loader2 className="size-4 animate-spin" />
+          <AlertTitle>Checkout active in another tab</AlertTitle>
+          <AlertDescription>
+            Wait for that submission to finish. If the tab was closed, retry after the browser releases its checkout lock.
+          </AlertDescription>
+        </Alert>
+      )}
+      {orderCompletedInAnotherTab && (
+        <Alert className="mb-6 border-green-500/50 bg-green-50/60 dark:bg-green-950/20">
+          <CheckCircle className="size-4" />
+          <AlertTitle>Order completed in another tab</AlertTitle>
+          <AlertDescription>
+            Order {orderCompletedInAnotherTab} was placed. The cart has been updated to preserve any remaining quantities.
+          </AlertDescription>
+        </Alert>
+      )}
+      {coordinationWarning && (
+        <Alert className="mb-6 border-amber-500/50">
+          <AlertCircle className="size-4" />
+          <AlertDescription>{coordinationWarning}</AlertDescription>
+        </Alert>
+      )}
 
       {bundleDiscount > 0 && (
         <motion.div
@@ -511,7 +1188,7 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
             <CardContent className="space-y-0 pt-4">
               <div className="space-y-3 max-h-100 overflow-y-auto pr-2">
                 {items.map((item, index) => (
-                  <React.Fragment key={item.variantId}>
+                  <React.Fragment key={item.cartLineId}>
                     <motion.div
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
@@ -538,13 +1215,20 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                         <p className="text-xs text-muted-foreground line-clamp-1">
                           {item.variantDescription}
                         </p>
+                        {item.bundleQuantity != null && item.bundleLabel && (
+                          <p className="text-xs font-medium text-green-700 dark:text-green-400">
+                            {item.bundleLabel}
+                          </p>
+                        )}
                         <p className="text-xs font-medium text-primary mt-0.5">
-                          {formatPrice(item.price)} × {item.quantity}
+                          {item.bundleQuantity != null
+                            ? `Regular ${formatPrice(item.originalPrice ?? item.price)} × ${item.quantity}`
+                            : `${formatPrice(item.price)} × ${item.quantity}`}
                         </p>
                       </div>
 
                       <p className="font-semibold text-sm shrink-0 tabular-nums">
-                        {formatPrice(item.price * item.quantity)}
+                        {formatPrice(getCartLineTotal(item))}
                       </p>
                     </motion.div>
 
@@ -626,6 +1310,22 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
 
             <CardContent className="pt-4 sm:pt-6 px-2 sm:px-0">
               <AnimatePresence>
+                {codFetchError && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                  >
+                    <Alert variant="destructive" className="mb-6 rounded-xl">
+                      <AlertCircle className="size-4" />
+                      <AlertTitle>Checkout Settings Unavailable</AlertTitle>
+                      <AlertDescription>{codFetchError}</AlertDescription>
+                    </Alert>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <AnimatePresence>
                 {!codLoading && codOutOfRange && (
                   <motion.div
                     initial={{ opacity: 0, height: 0 }}
@@ -661,6 +1361,23 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                 )}
               </AnimatePresence>
 
+              <AnimatePresence>
+                {priceUpdateNotice && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                  >
+                    <Alert className="mb-6 rounded-xl">
+                      <AlertTitle>Price updated</AlertTitle>
+                      <AlertDescription>
+                        {priceUpdateNotice} Updated total: {formatPrice(cartTotal)}.
+                      </AlertDescription>
+                    </Alert>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
               {codLoading ? (
                 <div className="space-y-5">
                   {[...Array(7)].map((_, i) => (
@@ -672,7 +1389,12 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                   <Skeleton className="h-12 w-full mt-4 rounded-xl" />
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} noValidate className="space-y-3 sm:space-y-4">
+                <form
+                  id="checkout-order-form"
+                  onSubmit={handleSubmit}
+                  noValidate
+                  className="space-y-3 sm:space-y-4"
+                >
                   <div className="space-y-1.5">
                     <Label htmlFor="name" className="flex items-center gap-2 text-sm font-medium">
                       <User className="size-3.5 text-muted-foreground" />
@@ -953,8 +1675,8 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                   <div className="space-y-3">
                     <Button
                       type="submit"
-                      disabled={!canSubmit}
-                      className="w-full min-h-13 sm:min-h-14 text-base sm:text-lg font-semibold rounded-2xl shadow-lg shadow-primary/25 hover:shadow-xl transition-all"
+                      disabled={isPlaceOrderDisabled}
+                      className="hidden w-full min-h-13 text-base font-semibold rounded-2xl shadow-lg shadow-primary/25 hover:shadow-xl transition-all md:flex sm:min-h-14 sm:text-lg"
                       size="lg"
                     >
                       {submitting ? (
@@ -970,6 +1692,18 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
                         </>
                       )}
                     </Button>
+
+                    {pendingAttempt?.state === "uncertain" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full min-h-11"
+                        disabled={submitting || !EMAIL_REGEX.test(formData.email.trim())}
+                        onClick={handleRecoverOrder}
+                      >
+                        {submitting ? "Checking previous order..." : "Recover previous order"}
+                      </Button>
+                    )}
 
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
@@ -994,6 +1728,65 @@ export function CheckoutPage({ onOrderSuccess, onNavigate }: CheckoutPageProps) 
           </Card>
         </motion.div>
       </div>
+
+      {items.length > 0 && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] backdrop-blur md:hidden"
+          style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 0.5rem)" }}
+          role="region"
+          aria-label="Checkout order summary and submit"
+        >
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-3 pt-2">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className="flex min-w-0 items-baseline gap-1.5">
+                <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                  Total Payable
+                </span>
+                <span
+                  className="truncate text-base font-bold tabular-nums text-foreground"
+                  aria-live="polite"
+                  aria-atomic="true"
+                >
+                  {formatPrice(cartTotal)}
+                </span>
+              </div>
+              {bundleDiscount > 0 && (
+                <span className="shrink-0 text-[11px] font-medium text-green-700 dark:text-green-400">
+                  Saved {formatPrice(bundleDiscount)}
+                </span>
+              )}
+            </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <Button
+                type="submit"
+                form="checkout-order-form"
+                disabled={isPlaceOrderDisabled}
+                className="min-h-11 min-w-0 flex-1 rounded-xl px-2 text-sm font-semibold shadow-lg shadow-primary/20 sm:px-3"
+                aria-label={submitting ? "Placing order" : `Place order for ${formatPrice(cartTotal)}`}
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="mr-2 size-4 shrink-0 animate-spin" />
+                    <span className="truncate">Placing Order...</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="mr-2 size-4 shrink-0" />
+                    <span className="truncate">Place Order</span>
+                  </>
+                )}
+              </Button>
+              <div
+                className="flex min-h-11 shrink-0 items-center gap-1 rounded-xl border border-border bg-muted/40 px-2 text-[11px] font-medium text-muted-foreground sm:px-3 sm:text-xs"
+                aria-label="Cash on Delivery"
+              >
+                <Truck className="size-3.5 shrink-0 text-primary" />
+                <span className="whitespace-nowrap">Cash on Delivery</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }

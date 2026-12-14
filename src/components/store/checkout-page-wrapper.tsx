@@ -41,6 +41,7 @@ export function CheckoutPageWrapper() {
           currency: "INR",
           num_items: orderDetails.items.reduce((sum, item) => sum + item.quantity, 0),
           event_id: eventId,
+          transaction_id: orderNumber,
         });
       }
       router.push(`/order-confirmation/${orderNumber}`);

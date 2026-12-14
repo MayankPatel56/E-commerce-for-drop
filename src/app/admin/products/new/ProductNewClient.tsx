@@ -1,20 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
 import { ProductFormSimple } from "@/components/admin/product-form-simple";
 
 export function ProductNewClient() {
   const router = useRouter();
-  const [isClient, setIsClient] = useState(false);
-
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
-
-  if (!isClient) {
-    return <div className="p-8 text-center">Loading...</div>;
-  }
 
   return (
     <div className="max-w-2xl mx-auto">

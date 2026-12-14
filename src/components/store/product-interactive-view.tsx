@@ -52,6 +52,16 @@ interface ProductInteractiveViewProps {
   onNavigate?: (view: string, data?: Record<string, unknown>) => void;
 }
 
+type SelectedVariant = {
+  value: string;
+  variantId: number;
+  price: number | null;
+  stockQuantity: number;
+  isOutOfStock: boolean;
+};
+
+const EMPTY_SELECTED_VARIANTS: Record<string, SelectedVariant> = {};
+
 const TRUST_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   RotateCcw,
   Truck,
@@ -103,24 +113,20 @@ function getBundleTiers(product: Product, basePrice: number) {
     label: t.label,
     compareAtPrice: t.compareAtPrice ?? t.quantity * unitCompare,
     badge: t.badge,
+    isConfiguredBundle: offers.some((offer) => offer.quantity === t.quantity),
   }));
 }
 
 export function ProductInteractiveView({ product, isAuthenticated }: ProductInteractiveViewProps) {
   const router = useRouter();
   const [mainImage, setMainImage] = useState<string>(product.primaryImage || "");
-  const [selectedVariants, setSelectedVariants] = useState<
-    Record<
-      string,
-      {
-        value: string;
-        variantId: number;
-        price: number | null;
-        stockQuantity: number;
-        isOutOfStock: boolean;
-      }
-    >
-  >({});
+  const [variantSelection, setVariantSelection] = useState<{
+    productId: number;
+    selected: Record<string, SelectedVariant>;
+  }>({ productId: product.id, selected: EMPTY_SELECTED_VARIANTS });
+  const selectedVariants = variantSelection.productId === product.id
+    ? variantSelection.selected
+    : EMPTY_SELECTED_VARIANTS;
   const [isAddingToCart, setIsAddingToCart] = useState<boolean>(false);
   const [showReviewForm, setShowReviewForm] = useState<boolean>(false);
   const [quantity, setQuantity] = useState<number>(1);
@@ -132,10 +138,14 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
   const { addItem } = useCart();
 
   // ── Derived variant state (must be before hooks that reference them) ──
-  const variantTypeKeys = Object.keys(product.variantTypes);
+  const variantTypeKeys = useMemo(
+    () => Object.keys(product.variantTypes),
+    [product]
+  );
   const allVariantTypesSelected =
-    variantTypeKeys.length > 0 &&
-    variantTypeKeys.every((key) => selectedVariants[key] !== undefined);
+    product.variants.length === 1 ||
+    (variantTypeKeys.length > 0 &&
+      variantTypeKeys.every((key) => selectedVariants[key] !== undefined));
 
   const selectedOptionIds = useMemo(
     () => Object.values(selectedVariants).map((v) => v.variantId),
@@ -143,6 +153,7 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
   );
 
   const currentVariant = useMemo(() => {
+    if (product.variants.length === 1) return product.variants[0];
     if (!allVariantTypesSelected) return null;
     const matched = product.variants.find((v) =>
       selectedOptionIds.includes(v.id)
@@ -153,23 +164,6 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
   const isCurrentVariantOutOfStock = currentVariant?.isOutOfStock ?? false;
   const isVariantDisabled = !allVariantTypesSelected || isCurrentVariantOutOfStock;
   const noVariantsAvailable = product.variants.length === 0;
-
-  // Auto-select variant if product has exactly one variant
-  useEffect(() => {
-    if (product.variants.length === 1) {
-      const singleVariant = product.variants[0];
-      setSelectedVariants((prev) => ({
-        ...prev,
-        [singleVariant.variantType]: {
-          value: singleVariant.variantValue,
-          variantId: singleVariant.id,
-          price: singleVariant.price,
-          stockQuantity: singleVariant.stockQuantity,
-          isOutOfStock: singleVariant.isOutOfStock,
-        },
-      }));
-    }
-  }, [product.variants]);
 
   // Track ViewContent on mount
   useEffect(() => {
@@ -186,106 +180,145 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
   }, [product]);
 
   // Helper to track AddToCart
-  const trackAddToCartEvent = useCallback(() => {
+  const trackAddToCartEvent = useCallback((value: number, numItems: number) => {
     const eventId = `${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
-    const displayPrice = currentVariant?.price ?? product.price;
     trackAddToCart({
       content_ids: [String(currentVariant?.id || product.id)],
       content_type: "product",
       content_name: product.name,
       content_category: "product",
-      value: displayPrice,
+      value,
       currency: "INR",
-      num_items: quantity,
+      num_items: numItems,
       event_id: eventId,
     });
-  }, [product, currentVariant, quantity]);
+  }, [product, currentVariant]);
 
   const handleVariantSelect = useCallback(
     (type: string, option: { value: string; variantId: number; colorHex: string | null; price: number | null; stockQuantity: number; isOutOfStock: boolean }) => {
       if (option.isOutOfStock) return;
-      setSelectedVariants((prev) => ({
-        ...prev,
-        [type]: {
-          value: option.value,
-          variantId: option.variantId,
-          price: option.price,
-          stockQuantity: option.stockQuantity,
-          isOutOfStock: option.isOutOfStock,
-        },
-      }));
+      setVariantSelection((prev) => {
+        const selected = prev.productId === product.id
+          ? prev.selected
+          : EMPTY_SELECTED_VARIANTS;
+        return {
+          productId: product.id,
+          selected: {
+            ...selected,
+            [type]: {
+              value: option.value,
+              variantId: option.variantId,
+              price: option.price,
+              stockQuantity: option.stockQuantity,
+              isOutOfStock: option.isOutOfStock,
+            },
+          },
+        };
+      });
     },
-    []
+    [product.id]
   );
 
   const displayPrice = currentVariant?.price ?? product.price;
   const basePrice = displayPrice;
   const tiers = getBundleTiers(product, basePrice);
+  const selectedTier = tiers[selectedBundleIndex];
+  const requestedQuantity = selectedTier?.isConfiguredBundle
+    ? selectedTier.quantity
+    : quantity;
+  const maxStock = currentVariant?.stockQuantity ?? 0;
+  const bundleExceedsStock = requestedQuantity > maxStock;
+  const isSelectedQuantityValid =
+    Number.isSafeInteger(requestedQuantity) &&
+    requestedQuantity > 0 &&
+    requestedQuantity <= maxStock;
+  const selectedPayableMinor = selectedTier?.isConfiguredBundle
+    ? Math.round((selectedTier.price * 100) + Number.EPSILON)
+    : Math.round((basePrice * 100) + Number.EPSILON) * quantity;
+  const canPurchase =
+    !noVariantsAvailable &&
+    !isVariantDisabled &&
+    !isCurrentVariantOutOfStock &&
+    isSelectedQuantityValid &&
+    !bundleExceedsStock;
 
   const handleAddToCart = useCallback(async () => {
-    if (!currentVariant || isCurrentVariantOutOfStock) return;
+    if (!currentVariant || !canPurchase) return;
 
     setIsAddingToCart(true);
 
-    const variantParts = variantTypeKeys.map(
-      (key) => `${key.charAt(0).toUpperCase() + key.slice(1)}: ${selectedVariants[key].value}`
-    );
+    const variantParts = variantTypeKeys
+      .map((key) => ({
+        key,
+        value: selectedVariants[key]?.value ?? product.variantTypes[key]?.[0]?.value,
+      }))
+      .filter((variant): variant is { key: string; value: string } => Boolean(variant.value))
+      .map(
+        ({ key, value }) =>
+          `${key.charAt(0).toUpperCase() + key.slice(1)}: ${value}`
+      );
     const variantDescription = variantParts.join(", ");
 
     const selectedBundle = tiers[selectedBundleIndex];
+    const isConfiguredBundle = selectedBundle?.isConfiguredBundle ?? false;
 
     try {
-      if (selectedBundle) {
-        // When bundle is selected, calculate the discounted price and savings
+      if (selectedBundle && isConfiguredBundle) {
         const bundleQty = selectedBundle.quantity;
-        const bundleTotalPrice = selectedBundle.price;
+        const bundleTotalPrice = selectedPayableMinor / 100;
         const perItemBundlePrice = bundleTotalPrice / bundleQty;
-        // Bundle discount = savings from buying at bundle rate vs regular price
-        const calculatedOriginalPrice = basePrice; // regular price per item
-        const calculatedTotalOriginal = calculatedOriginalPrice * bundleQty;
-        const calculatedDiscount = calculatedTotalOriginal - bundleTotalPrice;
+        const calculatedOriginalPrice = basePrice;
+        const calculatedTotalOriginalMinor =
+          Math.round((calculatedOriginalPrice * 100) + Number.EPSILON) * bundleQty;
+        const bundleTotalMinor = selectedPayableMinor;
+        const calculatedDiscount = (calculatedTotalOriginalMinor - bundleTotalMinor) / 100;
 
         addItem({
           variantId: currentVariant.id,
           productId: product.id,
           productName: product.name,
-          variantDescription: [variantDescription, selectedBundle.label].filter(Boolean).join(" — "),
+          variantDescription,
           price: perItemBundlePrice,
           quantity: bundleQty,
           imageUrl: product.primaryImage || "",
           stockAvailable: currentVariant.stockQuantity,
           originalPrice: calculatedOriginalPrice,
+          payableMinor: bundleTotalMinor,
           bundleLabel: selectedBundle.label,
           bundleDiscount: calculatedDiscount,
           bundleQuantity: bundleQty,
         });
+        trackAddToCartEvent(bundleTotalPrice, bundleQty);
       } else {
-        const effectivePrice = basePrice;
-        const effectiveDescription = variantDescription;
-        const bundleDiscount = 0;
-
         addItem({
           variantId: currentVariant.id,
           productId: product.id,
           productName: product.name,
-          variantDescription: effectiveDescription,
-          price: effectivePrice,
+          variantDescription,
+          price: basePrice,
           quantity: quantity,
           imageUrl: product.primaryImage || "",
           stockAvailable: currentVariant.stockQuantity,
           originalPrice: basePrice,
-          bundleLabel: undefined,
-          bundleDiscount: bundleDiscount,
-          bundleQuantity: undefined,
+          payableMinor: selectedPayableMinor,
+          bundleLabel: null,
+          bundleDiscount: 0,
+          bundleQuantity: null,
         });
+        trackAddToCartEvent(basePrice * quantity, quantity);
       }
-      trackAddToCartEvent();
     } catch {
-      // silently handle
+      return;
     } finally {
       setTimeout(() => setIsAddingToCart(false), 400);
     }
-  }, [product, currentVariant, selectedVariants, variantTypeKeys, isCurrentVariantOutOfStock, addItem, quantity, selectedBundleIndex, tiers, basePrice, trackAddToCartEvent]);
+  }, [product, currentVariant, selectedVariants, variantTypeKeys, canPurchase, addItem, quantity, selectedBundleIndex, tiers, basePrice, selectedPayableMinor, trackAddToCartEvent]);
+
+  const handleBuyNow = useCallback(async () => {
+    if (!canPurchase) return;
+    await handleAddToCart();
+    router.push("/checkout");
+  }, [canPurchase, handleAddToCart, router]);
 
   const allImages: string[] = [product.primaryImage, ...product.galleryImages].filter(Boolean) as string[];
 
@@ -293,14 +326,11 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
     ? Math.round(((product.compareAtPrice - displayPrice) / product.compareAtPrice) * 100)
     : 0;
 
-  const maxStock = currentVariant?.stockQuantity || 0;
-  const bundleExceedsStock = Boolean(product.bundleOffers?.length) && quantity > maxStock;
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="mx-auto w-full max-w-6xl px-3 sm:px-4 py-4 sm:py-6"
+      className="mx-auto w-full max-w-6xl px-3 sm:px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] sm:pt-6 sm:pb-[calc(7rem+env(safe-area-inset-bottom,0px))] md:pb-6"
     >
       <Link
         href="/shop"
@@ -528,6 +558,11 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
             if (options.length === 1 && type.toLowerCase() === "size") return null;
 
             const selected = selectedVariants[type];
+            const selectedValue = selected?.value ?? (
+              product.variants.length === 1
+                ? options.find((option) => option.variantId === currentVariant?.id)?.value
+                : undefined
+            );
             const isColorType = type.toLowerCase() === "color";
 
             return (
@@ -536,15 +571,17 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
                   <label className="text-sm font-medium">
                     {type.charAt(0).toUpperCase() + type.slice(1)}
                   </label>
-                  {selected && (
+                  {selectedValue && (
                     <span className="text-xs sm:text-sm text-muted-foreground">
-                      Selected: {selected.value}
+                      Selected: {selectedValue}
                     </span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1.5 sm:gap-2">
                   {options.map((option) => {
-                    const isSelected = selected?.variantId === option.variantId;
+                    const isSelected =
+                      selected?.variantId === option.variantId ||
+                      (product.variants.length === 1 && currentVariant?.id === option.variantId);
                     const isOOS = option.isOutOfStock;
                     const colorHex = product.variants.find(v => v.id === option.variantId)?.colorHex;
 
@@ -700,7 +737,7 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
             </p>
           )}
 
-          <div className="pt-1 sm:pt-2 space-y-2.5 sm:space-y-3">
+          <div className="hidden pt-1 space-y-2.5 sm:pt-2 sm:space-y-3 md:block">
             {noVariantsAvailable ? (
               <Button
                 disabled
@@ -748,11 +785,8 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
                 </div>
 
                 <Button
-                  disabled={isVariantDisabled || isAddingToCart || bundleExceedsStock}
-                  onClick={async () => {
-                    await handleAddToCart();
-                    router.push("/checkout");
-                  }}
+                  disabled={!canPurchase || isAddingToCart}
+                  onClick={handleBuyNow}
                   variant="outline"
                   className="w-full min-h-12 sm:min-h-13 text-sm sm:text-base font-semibold rounded-xl sm:rounded-2xl border-2 hover:bg-primary hover:text-primary-foreground transition-all"
                 >
@@ -800,6 +834,72 @@ export function ProductInteractiveView({ product, isAuthenticated }: ProductInte
             />
             <ProductFaqs />
       </motion.section>
+
+      <div
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] backdrop-blur supports-[backdrop-filter]:bg-background/85 md:hidden"
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 0.75rem)" }}
+        role="region"
+        aria-label="Product purchase actions"
+      >
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-3 pt-2.5">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="truncate text-xs font-medium text-muted-foreground">
+              {selectedTier?.isConfiguredBundle
+                ? selectedTier.label
+                : `${requestedQuantity} ${requestedQuantity === 1 ? "item" : "items"}`}
+            </span>
+            <span className="shrink-0 text-base font-bold tabular-nums text-foreground" aria-live="polite">
+              {formatPrice(selectedPayableMinor / 100)}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              disabled={!canPurchase || isAddingToCart}
+              onClick={handleAddToCart}
+              className="min-h-11 min-w-0 rounded-xl px-2 text-xs font-semibold sm:px-3 sm:text-sm"
+              aria-label={isAddingToCart ? "Adding selected product to cart" : "Add selected product to cart"}
+            >
+              {isAddingToCart ? (
+                <Loader2 className="mr-1.5 size-4 shrink-0 animate-spin" />
+              ) : (
+                <ShoppingCart className="mr-1.5 size-4 shrink-0" />
+              )}
+              <span className="truncate">
+                {isAddingToCart
+                  ? "Adding..."
+                  : noVariantsAvailable
+                    ? "Unavailable"
+                    : isCurrentVariantOutOfStock && allVariantTypesSelected
+                      ? "Out of Stock"
+                      : !allVariantTypesSelected
+                        ? "Select Options"
+                        : bundleExceedsStock
+                          ? "Unavailable"
+                          : "Add to Cart"}
+              </span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!canPurchase || isAddingToCart}
+              onClick={handleBuyNow}
+              className="min-h-11 min-w-0 rounded-xl border-2 px-2 text-xs font-semibold sm:px-3 sm:text-sm"
+              aria-label="Buy selected product now"
+            >
+              <span className="truncate">
+                {!allVariantTypesSelected && !noVariantsAvailable
+                  ? "Select Options"
+                  : isCurrentVariantOutOfStock && allVariantTypesSelected
+                    ? "Out of Stock"
+                    : bundleExceedsStock
+                      ? "Unavailable"
+                      : "Buy Now"}
+              </span>
+            </Button>
+          </div>
+        </div>
+      </div>
     </motion.div>
   );
 }

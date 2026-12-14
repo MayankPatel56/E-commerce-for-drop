@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Separator } from "@/components/ui/separator";
 import { Eye, EyeOff, Loader2, ShieldCheck, AlertTriangle } from "lucide-react";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 interface FormErrors {
   email?: string;
@@ -197,18 +198,20 @@ export function LoginModal({ onClose, initialView = "login" }: LoginModalProps) 
         onClick={() => onClose()}
       />
       <Card className="relative w-full max-w-md shadow-xl z-10">
-        <CardHeader className="text-center space-y-2 pb-4">
-          <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-            <ShieldCheck className="h-6 w-6 text-primary" />
+        <CardHeader className="text-center space-y-4 pb-4">
+          <div className="mx-auto">
+            <BrandLogo variant="auth" />
           </div>
-          <CardTitle className="text-2xl font-bold">
-            {appView === "login" ? "Welcome Back" : "Create Account"}
-          </CardTitle>
-          <CardDescription>
-            {appView === "login"
-              ? "Enter your credentials to access your account"
-              : "Join Indicore Originals today"}
-          </CardDescription>
+          <div className="space-y-1">
+            <CardTitle className="text-2xl font-bold">
+              {appView === "login" ? "Welcome Back" : "Create Account"}
+            </CardTitle>
+            <CardDescription>
+              {appView === "login"
+                ? "Enter your credentials to access your account"
+                : "Join Indicore Originals today"}
+            </CardDescription>
+          </div>
         </CardHeader>
         <CardContent>
           {lockoutInfo?.locked && (

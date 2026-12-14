@@ -65,6 +65,7 @@ export function ProductFormSimple({ productId, onSuccess, onCancel }: ProductFor
   const [tagline, setTagline] = useState("");
   const [highlightText, setHighlightText] = useState("");
   const [slug, setSlug] = useState("");
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [publish, setPublish] = useState(true);
   const [stockQuantity, setStockQuantity] = useState<string>("0");
 
@@ -102,6 +103,7 @@ export function ProductFormSimple({ productId, onSuccess, onCancel }: ProductFor
         setInitialData(p);
         setName(p.name || "");
         setSlug(p.slug || "");
+        setSlugManuallyEdited(false);
         setDescription(p.description || "");
         setPrice(String(p.price || ""));
         setStockQuantity(String(stockFromVariant));
@@ -128,12 +130,12 @@ export function ProductFormSimple({ productId, onSuccess, onCancel }: ProductFor
     fetchProduct();
   }, [productId]);
 
-  // Auto-generate slug from name (only for new products)
-  useEffect(() => {
-    if (!productId && name && !slug) {
-      setSlug(generateSlug(name));
+  const handleNameChange = (value: string) => {
+    setName(value);
+    if (!productId && !slugManuallyEdited) {
+      setSlug(generateSlug(value));
     }
-  }, [name, productId, slug]);
+  };
 
   // Validation
   const validate = (): string | null => {
@@ -323,7 +325,7 @@ export function ProductFormSimple({ productId, onSuccess, onCancel }: ProductFor
           id="product-name"
           placeholder="Product name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => handleNameChange(e.target.value)}
           disabled={isSubmitting || isUploading}
           autoFocus
         />
@@ -336,7 +338,10 @@ export function ProductFormSimple({ productId, onSuccess, onCancel }: ProductFor
           id="product-slug"
           placeholder="product-slug"
           value={slug}
-          onChange={(e) => setSlug(e.target.value)}
+          onChange={(e) => {
+            setSlugManuallyEdited(true);
+            setSlug(e.target.value);
+          }}
           disabled={isSubmitting || isUploading}
         />
         <p className="text-xs text-muted-foreground">
