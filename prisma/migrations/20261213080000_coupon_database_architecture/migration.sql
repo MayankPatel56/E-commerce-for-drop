@@ -126,6 +126,8 @@ CREATE TABLE "CouponRedemption" (
 
 CREATE UNIQUE INDEX "CouponRedemption_orderId_key"
   ON "CouponRedemption"("orderId");
+CREATE UNIQUE INDEX "CouponRedemption_orderId_couponId_key"
+  ON "CouponRedemption"("orderId", "couponId");
 CREATE INDEX "idx_coupon_redemptions_coupon_redeemer"
   ON "CouponRedemption"("couponId", "redeemerKeyHash");
 CREATE INDEX "idx_coupon_redemptions_coupon_date"

@@ -202,6 +202,7 @@ model CouponRedemption {
   @@index([couponId, redeemerKeyHash], map: "idx_coupon_redemptions_coupon_redeemer")
   @@index([couponId, redeemedAt], map: "idx_coupon_redemptions_coupon_date")
   @@index([customerId], map: "idx_coupon_redemptions_customer")
+  @@unique([orderId, couponId], map: "CouponRedemption_orderId_couponId_key")
 }
 
 /// Order Items table
